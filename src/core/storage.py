@@ -139,9 +139,8 @@ def get_refined_remaining_series(api_id: str, target: str = "monthly",
         if precise:
             # The API already reports exact percentages; return the recorded
             # series as-is instead of running the interpolation below.
-            from datetime import datetime as dt, timedelta as td
             conn = _connect_package()
-            cutoff = (dt.now() - td(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+            cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
             cur = conn.execute(
                 f"SELECT timestamp, {tcol} FROM package_history "
                 f"WHERE api_id=? AND timestamp>=? ORDER BY timestamp ASC",
