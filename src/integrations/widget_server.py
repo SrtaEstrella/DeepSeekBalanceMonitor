@@ -32,7 +32,7 @@ PORT = 18964
 # The payload format version the widget speaks; it refuses unknown majors.
 PAYLOAD_VERSION = 3
 # Whose data this is, for the widget's diagnostics.
-PROVIDER = {"name": "deepseek-balance-monitor", "version": "2.4.0"}
+PROVIDER = {"name": "deepseek-balance-monitor", "version": "2.4.1"}
 
 # `days` only affects the balance curve; anything else is a seven-day one.
 DAYS = (1, 7, 30)
@@ -119,9 +119,9 @@ def _thinned(points: list) -> list:
 def _windows(api_id: str, platform: str, package_data: dict) -> list:
     """The plan's windows, refined the way the dashboard shows them.
 
-    The weekly and monthly windows are refined from the five-hour spend where
-    the platform's pools are known (OpenCode Go, GOAT); the crude integer is
-    what the endpoint reports when they are not.
+    OpenCode Go reports exact percentages and is returned as recorded; other
+    plans with known pools (GOAT) refine the weekly/monthly windows from the
+    five-hour spend.
     """
     meta = get_platform(platform)
     names = meta.package_windows if meta else ["5h", "weekly", "monthly"]

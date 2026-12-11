@@ -43,7 +43,7 @@
 ```json
 {
   "version": 3,
-  "provider": { "name": "dsmon2", "version": "2.4.0" },
+  "provider": { "name": "dsmon2", "version": "2.4.1" },
   "generated_at": "2026-09-15 10:42:00",
   "lang": "zh",
   "checking": false,
@@ -210,9 +210,11 @@ secure_settings(key PRIMARY KEY, value BLOB, updated_at)
 - `window` 是 `5h` / `weekly` / `monthly`：一个套餐有多个窗口，历史要分得开。**没有 `window` 列的老库
   自动补一列**（`ALTER TABLE … ADD COLUMN window TEXT NOT NULL DEFAULT 'monthly'`），已存在的行按定义
   都是月度——那时只记月度。
-- **窗口的"池"金额是跨实现的事实**：OpenCode Go 的 5h/weekly/monthly 分别是 **$12 / $30 / $60**。
-  端点的周/月只有整数百分比，5h 却是金额；用「本步内花掉的金额 ÷ (池 ÷ 100)」就能把粗百分比细化到
-  小数（`history::refined_percent`）。另一个实现要显示同样的数字，就得用同样的池。
+- **OpenCode Go 的窗口池金额**是 5h/weekly/monthly **$12 / $30 / $60**。Python 2.4.1 起优先读取
+  Console 的 `GET /console/api/go/status`：`access.meters` 提供 `usedMicroCents` /
+  `limitMicroCents`（1 USD = 100,000,000），直接得到精确百分比；该接口不可用时回退公开的
+  `/zen/go/v1/usage`，原样使用其整数百分比，**不做本地推算**。Command Code GOAT 仍使用
+  `window_pools` 的插值模型。
 - **`DELETE` 不会缩小文件**：只有 `PRAGMA wal_checkpoint(TRUNCATE); VACUUM;`（设置页的手动清理）才回收空间。
 
 密钥与密文格式：

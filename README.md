@@ -22,6 +22,7 @@ The desktop widget (Rust 2.x `dsmon2-widget`, 2.4.0+) reads this Python build ov
 
 ## Current Version Highlights
 
+- OpenCode Go exact quota (Python v2.4.1): the client prefers the Console Go status endpoint (`/console/api/go/status`) and its `usedMicroCents` / `limitMicroCents`, so the 5-hour, weekly and monthly percentages keep their decimals; if the endpoint is unavailable it falls back to the public endpoint's integers, with no local interpolation for OpenCode Go.
 - Account usability (Python v2.4.0): an Overview page and a Subscriptions page; each account can carry its own alert line, monthly budget and alert switch; quiet hours silence every notification; a key can be tested before saving and is refused when another account already uses it; a failing account backs off exponentially and its failure episode is announced once; the settings page backs up and restores the data directory.
 - The widget contract is v3: `platforms[]` carries `account_id`, `account_name` and each account's own `today_spend`, and an account can be hidden from the panel. The Rust 2.x `dsmon2-widget` reads this build directly.
 - DeepSeek service status is parsed from a dual source: the official status page `status.deepseek.com` first, falling back to FlashDuty's backend host; this also fixes a long-standing bug where an outage was never reported (the previous source was FlashDuty's own status page).

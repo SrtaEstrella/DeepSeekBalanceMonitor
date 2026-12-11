@@ -2,6 +2,18 @@
 
 All notable changes to DeepSeek Balance Monitor are documented here.
 
+## Python v2.4.1 (2026-12-11)
+
+### Changed
+
+- **OpenCode Go's quota is read exactly.** The client first asks the Console's
+  Go status endpoint (`/console/api/go/status`) for `usedMicroCents` and
+  `limitMicroCents`, so its percentages keep the decimal part instead of being
+  rounded to the public endpoint's integers. If that internal endpoint is
+  unavailable it falls back to `/zen/go/v1/usage` unchanged. The old local
+  interpolation no longer applies to OpenCode Go; Command Code GOAT keeps its
+  pool model.
+
 ## Python v2.4.0 (2026-11-12)
 
 The Python build catches up with the Rust 2.4 account-usability release while

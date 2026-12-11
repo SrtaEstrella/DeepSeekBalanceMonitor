@@ -22,6 +22,7 @@
 
 ## 当前版本亮点
 
+- OpenCode Go 精确额度（Python v2.4.1）：优先读取 Console 的 Go 状态接口（`/console/api/go/status`）的 `usedMicroCents` / `limitMicroCents`，5 小时、每周、每月百分比保留小数；接口不可用时回退公开接口的整数，不再对 OpenCode Go 做本地推算。
 - 账户化可用性（Python v2.4.0）：新增「概览」与「订阅」页；每个账户可设独立告警线、月预算与告警开关；安静时段内所有通知静默；密钥可在保存前测试，并拒绝重复使用；失败账户按指数退避重试，连续 3 次失败提醒一次；设置页支持一键备份与下次启动恢复。
 - 小工具契约升级到 v3：`platforms[]` 带 `account_id`、`account_name` 与每账户自己的 `today_spend`，并可在账户设置里隐藏某个账户。Rust 2.x 的 `dsmon2-widget` 可直接连接本版。
 - DeepSeek 服务状态改为双源解析：官方状态页 `status.deepseek.com` 优先，失败回退 FlashDuty 后端主机；并修正了「异常状态永不报告」的问题（旧源实为 FlashDuty 自家状态页）。

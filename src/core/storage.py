@@ -121,7 +121,8 @@ def get_refined_remaining_series(api_id: str, target: str = "monthly",
     artificial .5 plateaus); only points within the requested `days` are
     returned.
 
-    Returns (timestamps, remaining_vals).
+    Returns (timestamps, remaining_vals). Platforms with `precise_windows`
+    return their recorded values untouched (no interpolation is applied).
     """
     from datetime import datetime, timedelta
     try:
@@ -130,12 +131,29 @@ def get_refined_remaining_series(api_id: str, target: str = "monthly",
                     if a.get("id") == api_id), None)
         from src.platforms.registry import get_platform
         pmeta = get_platform((api or {}).get("platform", "")) if api else None
+        precise = bool(pmeta and getattr(pmeta, "precise_windows", False))
         pools = (pmeta.window_pools if pmeta else None) or {}
         fpool = pools.get("5h")
-        if not fpool or not pools.get(target):
-            return [], []
         col_map = {"5h": "h5_percent", "weekly": "weekly_percent", "monthly": "monthly_percent"}
         tcol = col_map.get(target, "monthly_percent")
+        if precise:
+            # The API already reports exact percentages; return the recorded
+            # series as-is instead of running the interpolation below.
+            from datetime import datetime as dt, timedelta as td
+            conn = _connect_package()
+            cutoff = (dt.now() - td(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+            cur = conn.execute(
+                f"SELECT timestamp, {tcol} FROM package_history "
+                f"WHERE api_id=? AND timestamp>=? ORDER BY timestamp ASC",
+                (api_id or "", cutoff))
+            rows = cur.fetchall()
+            conn.close()
+            ts_out = [ts for ts, obs in rows if obs is not None]
+            v_out = [round(max(0.0, min(100.0, 100.0 - obs)), 2)
+                     for _ts, obs in rows if obs is not None]
+            return ts_out, v_out
+        if not fpool or not pools.get(target):
+            return [], []
         model_days = max(90, days)   # warm-up window for rate/prefix
         conn = _connect_package()
         cutoff = (datetime.now() - timedelta(days=model_days)).strftime("%Y-%m-%d %H:%M:%S")
@@ -223,7 +241,8 @@ def get_refined_remaining_series(api_id: str, target: str = "monthly",
 
 def get_refined_remaining(api_id: str, target: str = "monthly") -> float | None:
     """Latest refined remaining% — thin wrapper over the causal series
-    (last point). See get_refined_remaining_series for the model."""
+    (last point). Platforms with `precise_windows` return their exact recorded
+    remaining value instead."""
     try:
         ts, vs = get_refined_remaining_series(api_id, target=target, days=90)
         return vs[-1] if vs else None
