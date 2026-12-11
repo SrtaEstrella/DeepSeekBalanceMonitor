@@ -60,6 +60,18 @@ PLATFORMS = {
         precise_windows=True,
         has_status_page=False,
     ),
+    "codearts": PlatformMeta(
+        key="codearts",
+        display_name="Huawei CodeArts",
+        default_mode="package",
+        supports_payg=False,
+        supports_package=True,
+        console_url="https://codearts.huaweicloud.com",
+        package_windows=["total", "basic", "on_demand", "bonus"],
+        default_billing_period="total",
+        precise_windows=True,
+        has_status_page=False,
+    ),
     "minimax_token_cn": PlatformMeta(
         key="minimax_token_cn",
         display_name="MiniMax Token Plan (CN)",
@@ -226,6 +238,11 @@ BILLING_COL_MAP = {
     "5h": "h5_percent",
     "weekly": "weekly_percent",
     "monthly": "monthly_percent",
+    # CodeArts has no rolling windows; its buckets share the three existing
+    # history columns. The bonus bucket has no historical column.
+    "total": "monthly_percent",
+    "basic": "h5_percent",
+    "on_demand": "weekly_percent",
 }
 
 def billing_col(billing_period: str | None, default: str = "monthly_percent") -> str:

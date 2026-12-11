@@ -8,7 +8,7 @@ from tkinter import ttk, messagebox
 
 from src.core.config import T, load_config, create_api, update_api, delete_api, get_apis
 from src.core.secure_settings import read_api_key_for_id
-from src.platforms.registry import get_all_platforms, get_platform
+from src.platforms.registry import BILLING_COL_MAP, get_all_platforms, get_platform
 
 
 class ApiManagementFrame(ttk.Frame):
@@ -338,10 +338,18 @@ class ApiManagementFrame(ttk.Frame):
         cred_label.pack(anchor="w")
         cred_entry.pack(anchor="w", pady=(0, 2))
         cred_check.pack(anchor="w")
+        codearts_hint = ttk.Label(cred_frame, text=T("codearts_credentials_hint", lang),
+                                  foreground="#888", font=("Segoe UI", 8))
 
         # Billing period (package mode only) — options from platform's package_windows
-        BILLING_LABELS = {"5h": "5小时滚动", "weekly": "每周", "monthly": "每月"}
-        BILLING_LABELS_EN = {"5h": "5h rolling", "weekly": "Weekly", "monthly": "Monthly"}
+        BILLING_LABELS = {
+            "5h": "5小时滚动", "weekly": "每周", "monthly": "每月",
+            "total": "总积分", "basic": "基础包", "on_demand": "按需包", "bonus": "赠送包",
+        }
+        BILLING_LABELS_EN = {
+            "5h": "5h rolling", "weekly": "Weekly", "monthly": "Monthly",
+            "total": "Total credits", "basic": "Basic", "on_demand": "On-demand", "bonus": "Bonus",
+        }
         billing_period_var = tk.StringVar(value="monthly" if not is_edit else (api.get("billing_period", "monthly") if api else "monthly"))
         billing_frame = ttk.Frame(cred_frame)
         self._billing_frame = billing_frame
@@ -355,13 +363,19 @@ class ApiManagementFrame(ttk.Frame):
         def _refresh_billing(*_a):
             plat = plat_map.get(plat_combo_var.get(), all_plat[0].key)
             pmeta = get_platform(plat)
+            cred_label.configure(text=T("codearts_credentials_label" if plat == "codearts"
+                                        else "api_key_label", lang))
+            if plat == "codearts":
+                codearts_hint.pack(anchor="w", pady=(2, 0))
+            else:
+                codearts_hint.pack_forget()
             if pmeta and pmeta.supports_package and not pmeta.supports_payg:
                 billing_frame.pack(fill="x", pady=(8, 0))
                 billing_label.pack(anchor="w")
                 billing_combo.pack(anchor="w", pady=(0, 2))
                 billing_hint.pack(anchor="w", pady=(0, 4))
-                # set options from platform's package_windows
-                pw = pmeta.package_windows
+                # set options from platform's package_windows that have a history column
+                pw = [w for w in pmeta.package_windows if w in BILLING_COL_MAP]
                 opts = {k: BILLING_LABELS.get(k, k) if lang == "zh" else BILLING_LABELS_EN.get(k, k) for k in pw}
                 billing_combo["values"] = list(opts.keys())
                 # if current value not in options, reset to platform fallback

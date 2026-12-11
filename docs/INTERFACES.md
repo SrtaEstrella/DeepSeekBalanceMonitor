@@ -306,8 +306,8 @@ secure_settings(key PRIMARY KEY, value BLOB, updated_at)
 ### 7.1 平台条目 🔒
 
 `catalog::PLATFORMS` 里每条：`key`（稳定标识）、`display_name`（专有名词，不翻译）、`mode`
-（`payg` / `package`）、`windows`（package 才有：`["5h","weekly","monthly"]` 等）、`console_url`、
-`implemented`（客户端是否已实现）。
+（`payg` / `package`）、`windows`（package 才有：`["5h","weekly","monthly"]`、
+`["total","basic","on_demand","bonus"]` 等）、`console_url`、`implemented`（客户端是否已实现）。
 
 `key` 有三重身份，三处必须是同一个字符串：配置里的平台标识、`secure_settings` 的键、历史表的
 `platform` / `provider` 列。
@@ -317,7 +317,9 @@ secure_settings(key PRIMARY KEY, value BLOB, updated_at)
 ### 7.2 窗口键与 i18n 键 🔒
 
 窗口名到 i18n 键的映射由 `catalog::window_label_key` 给出：`5h` → `window_5h`、`weekly` →
-`window_weekly`、`monthly` → `window_monthly`。数据接口只传键，文案由客户端查表。
+`window_weekly`、`monthly` → `window_monthly`，以及 CodeArts 的 `total` → `window_total`、
+`basic` → `window_basic`、`on_demand` → `window_on_demand`、`bonus` → `window_bonus`。
+数据接口只传键，文案由客户端查表。
 
 ### 7.3 客户端形态与币种 ⚙️（返回结构是契约）
 

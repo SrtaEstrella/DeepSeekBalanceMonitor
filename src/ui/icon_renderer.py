@@ -113,7 +113,8 @@ def _create_icon_image_impl(app, size=256):
                     billing_period = pref_api.get("billing_period") or ""
         except Exception:
             pass
-        col_map = {"5h": pd.get("5h") or pd.get("rolling"), "weekly": pd.get("weekly"), "monthly": pd.get("monthly")}
+        col_map = {"5h": pd.get("5h") or pd.get("rolling"), "weekly": pd.get("weekly"),
+                   "monthly": pd.get("monthly"), "total": pd.get("total")}
         mp = col_map.get(billing_period)
         if mp:
             remaining = max(0, int(mp.get("percent_remaining", 100 - mp.get("usage_percent", 0))))

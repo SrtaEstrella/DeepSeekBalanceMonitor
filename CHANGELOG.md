@@ -4,6 +4,16 @@ All notable changes to DeepSeek Balance Monitor are documented here.
 
 ## Python v2.4.1 (2026-12-11)
 
+### Added
+
+- **Huawei Cloud CodeArts credits.** An account enters an AK and an SK on the
+  Manage page (colon-separated). The request is signed locally with Huawei's
+  `SDK-HMAC-SHA256` and sent straight to
+  `/snap-manager/v1/statistics/plugin`, with no local proxy, environment
+  variable or separate login. The subscription page shows the total, basic,
+  on-demand and bonus credit buckets; the total bucket takes part in the
+  package low-line alert, and the widget payload carries the same four windows.
+
 ### Changed
 
 - **OpenCode Go's quota is read exactly.** The client first asks the Console's

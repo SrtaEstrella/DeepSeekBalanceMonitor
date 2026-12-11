@@ -134,7 +134,9 @@ def get_refined_remaining_series(api_id: str, target: str = "monthly",
         precise = bool(pmeta and getattr(pmeta, "precise_windows", False))
         pools = (pmeta.window_pools if pmeta else None) or {}
         fpool = pools.get("5h")
-        col_map = {"5h": "h5_percent", "weekly": "weekly_percent", "monthly": "monthly_percent"}
+        col_map = {"5h": "h5_percent", "weekly": "weekly_percent", "monthly": "monthly_percent",
+                   "total": "monthly_percent", "basic": "h5_percent",
+                   "on_demand": "weekly_percent"}
         tcol = col_map.get(target, "monthly_percent")
         if precise:
             # The API already reports exact percentages; return the recorded
@@ -275,7 +277,9 @@ def get_refined_daily_consumption(api_id: str, days: int = 30,
     from collections import defaultdict
     from datetime import datetime, timedelta
     try:
-        col_map = {"5h": "h5_percent", "weekly": "weekly_percent", "monthly": "monthly_percent"}
+        col_map = {"5h": "h5_percent", "weekly": "weekly_percent", "monthly": "monthly_percent",
+                   "total": "monthly_percent", "basic": "h5_percent",
+                   "on_demand": "weekly_percent"}
         tcol = col_map.get(target, "monthly_percent")
         conn = _connect_package()
         cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
@@ -289,7 +293,8 @@ def get_refined_daily_consumption(api_id: str, days: int = 30,
         log(f"Refined consumption query failed: {e}")
         rows = []
 
-    tidx = {"h5": 1, "weekly": 2, "monthly": 3}[target]
+    tidx = {"h5": 1, "weekly": 2, "monthly": 3,
+            "total": 3, "basic": 1, "on_demand": 2}[target]
 
     def _periods(rows, tidx):
         """Split rows into target-window periods cut at usage DROP edges
@@ -439,7 +444,9 @@ def get_today_spend(api_id: str, mode: str = "payg", billing_period: str | None 
         from datetime import datetime
         cutoff = datetime.now().strftime("%Y-%m-%d 00:00:00")
         if mode == "package":
-            col_map = {"5h": "h5_percent", "weekly": "weekly_percent", "monthly": "monthly_percent"}
+            col_map = {"5h": "h5_percent", "weekly": "weekly_percent", "monthly": "monthly_percent",
+                   "total": "monthly_percent", "basic": "h5_percent",
+                   "on_demand": "weekly_percent"}
             col = col_map.get(billing_period or "", "monthly_percent")
             conn = _connect_package()
             cur = conn.execute(

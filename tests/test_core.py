@@ -207,6 +207,49 @@ class CommandCodeQuotaTests(unittest.TestCase):
         self.assertEqual(quota["monthly"]["usage_percent"], 0.0)
 
 
+class CodeArtsTests(unittest.TestCase):
+    def test_splits_ak_sk_pairs(self):
+        from src.platforms import codearts
+        self.assertEqual(codearts.split_credentials("AK\nSK"), ("AK", "SK"))
+        self.assertEqual(codearts.split_credentials(" AK : SK "), ("AK", "SK"))
+        with self.assertRaises(ValueError):
+            codearts.split_credentials("only-one")
+        with self.assertRaises(ValueError):
+            codearts.split_credentials("AK:")
+
+    def test_parses_credit_buckets(self):
+        from src.platforms import codearts
+        data = {"code": 0, "data": {"metrics": [
+            {"name": "usageTotalPackageCredit", "package_credit_amount": 100,
+             "package_credit_used": 25, "package_credit_remain": 75},
+            {"name": "usageBasicPackageCredit", "package_credit_amount": "10",
+             "package_credit_remain": "8"},
+            {"name": "usageOnDemandPackageCredit", "package_credit_amount": 5,
+             "package_credit_used": 5},
+            {"name": "usageBonusPackageCredit", "package_credit_amount": 0,
+             "package_credit_used": 0},
+        ]}}
+        quota = codearts._parse_usage(data)
+        self.assertEqual(set(quota), {"total", "basic", "on_demand"})
+        self.assertAlmostEqual(quota["total"]["usage_percent"], 25.0)
+        self.assertAlmostEqual(quota["basic"]["usage_percent"], 20.0)
+        self.assertAlmostEqual(quota["on_demand"]["percent_remaining"], 0.0)
+        self.assertTrue(quota["total"]["exact"])
+
+    def test_business_error_is_an_error(self):
+        from src.platforms import codearts
+        with self.assertRaises(ValueError):
+            codearts._parse_usage({"code": 400, "message": "denied"})
+
+    def test_signature_headers_are_deterministic(self):
+        from src.platforms import codearts
+        first = codearts._signed_headers("AKID", "SECRET", "20261122T120000Z", "abc")
+        second = codearts._signed_headers("AKID", "SECRET", "20261122T120000Z", "abc")
+        self.assertEqual(first["authorization"], second["authorization"])
+        self.assertTrue(first["authorization"].startswith(
+            "SDK-HMAC-SHA256 Access=AKID,SignedHeaders="))
+
+
 class RefinedRemainingTests(unittest.TestCase):
     """Regression for the coarse-window interpolation model (Command Code GOAT).
 

@@ -407,8 +407,24 @@ class HistoryFrame(ttk.Frame):
             else:
                 pmeta = get_platform(self._get_selected_platform())
                 windows = pmeta.package_windows if pmeta else ["5h", "weekly", "monthly"]
-                window_keys = {"5h": ("5h", "rolling"), "weekly": ("weekly",), "monthly": ("monthly",)}
-                window_labels = {"5h": T("win_5h", lang), "weekly": T("win_weekly", lang), "monthly": T("win_monthly", lang)}
+                window_keys = {
+                    "5h": ("5h", "rolling"),
+                    "weekly": ("weekly",),
+                    "monthly": ("monthly",),
+                    "total": ("total",),
+                    "basic": ("basic",),
+                    "on_demand": ("on_demand",),
+                    "bonus": ("bonus",),
+                }
+                window_labels = {
+                    "5h": T("win_5h", lang),
+                    "weekly": T("win_weekly", lang),
+                    "monthly": T("win_monthly", lang),
+                    "total": T("win_total", lang),
+                    "basic": T("win_basic", lang),
+                    "on_demand": T("win_on_demand", lang),
+                    "bonus": T("win_bonus", lang),
+                }
                 for wkey in windows:
                     label = window_labels.get(wkey, wkey)
                     wdata = None
@@ -418,8 +434,9 @@ class HistoryFrame(ttk.Frame):
                             break
                     if wdata:
                         remaining = wdata.get("percent_remaining", 100 - wdata.get("usage_percent", 0))
+                        precise = bool(wdata.get("exact"))
                         fine = False
-                        if wkey in ("weekly", "monthly"):
+                        if not precise and wkey in ("weekly", "monthly", "total"):
                             from src.core.storage import get_refined_remaining
                             r = get_refined_remaining(api_id, target=wkey)
                             if r is not None:
@@ -427,8 +444,9 @@ class HistoryFrame(ttk.Frame):
                         reset_s = wdata.get("reset_in_sec", 0)
                         from src.platforms.opencode import format_reset_short
                         reset_str = format_reset_short(reset_s, lang) if reset_s > 0 else "-"
-                        line_suffix = T("remaining_pct_fine" if fine else "remaining_pct",
-                                        lang, pct=remaining)
+                        key = ("remaining_pct_exact" if precise else
+                               "remaining_pct_fine" if fine else "remaining_pct")
+                        line_suffix = T(key, lang, pct=remaining)
                         lines.append({"bar": True, "label": f"{label} ", "pct": remaining,
                                       "suffix": f" {line_suffix}（{reset_str}）"})
                 # daily consumption line (from package percent changes) — above rate line
@@ -1146,7 +1164,15 @@ class LedgerFrame(ttk.Frame):
                 w.destroy()
         if mode == "package":
             windows = pkg_windows or ["5h", "weekly", "monthly"]
-            window_labels = {"5h": T("col_5h", lang), "weekly": T("col_weekly", lang), "monthly": T("col_monthly", lang)}
+            window_labels = {
+                "5h": T("col_5h", lang),
+                "weekly": T("col_weekly", lang),
+                "monthly": T("col_monthly", lang),
+                "total": T("col_total", lang),
+                "basic": T("col_basic", lang),
+                "on_demand": T("col_on_demand", lang),
+                "bonus": T("col_bonus", lang),
+            }
             cols = ["time"] + windows
             headings = {"time": T("th_time", lang)}
             widths = {"time": 200}
