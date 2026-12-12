@@ -32,7 +32,7 @@ PORT = 18964
 # The payload format version the widget speaks; it refuses unknown majors.
 PAYLOAD_VERSION = 3
 # Whose data this is, for the widget's diagnostics.
-PROVIDER = {"name": "deepseek-balance-monitor", "version": "2.4.0"}
+PROVIDER = {"name": "deepseek-balance-monitor", "version": "2.4.1"}
 
 # `days` only affects the balance curve; anything else is a seven-day one.
 DAYS = (1, 7, 30)
@@ -44,8 +44,24 @@ MAX_SERIES_POINTS = 240
 
 # MiniMax plans report their five-hour window as "5h", OpenCode Go as
 # "rolling"; the payload always speaks the catalog's names.
-_WINDOW_KEYS = {"5h": ("5h", "rolling"), "weekly": ("weekly",), "monthly": ("monthly",)}
-_WINDOW_LABEL_KEYS = {"5h": "window_5h", "weekly": "window_weekly", "monthly": "window_monthly"}
+_WINDOW_KEYS = {
+    "5h": ("5h", "rolling"),
+    "weekly": ("weekly",),
+    "monthly": ("monthly",),
+    "total": ("total",),
+    "basic": ("basic",),
+    "on_demand": ("on_demand",),
+    "bonus": ("bonus",),
+}
+_WINDOW_LABEL_KEYS = {
+    "5h": "window_5h",
+    "weekly": "window_weekly",
+    "monthly": "window_monthly",
+    "total": "window_total",
+    "basic": "window_basic",
+    "on_demand": "window_on_demand",
+    "bonus": "window_bonus",
+}
 
 
 def _parse_days(query: str) -> int:
@@ -119,9 +135,9 @@ def _thinned(points: list) -> list:
 def _windows(api_id: str, platform: str, package_data: dict) -> list:
     """The plan's windows, refined the way the dashboard shows them.
 
-    The weekly and monthly windows are refined from the five-hour spend where
-    the platform's pools are known (OpenCode Go, GOAT); the crude integer is
-    what the endpoint reports when they are not.
+    OpenCode Go reports exact percentages and is returned as recorded; other
+    plans with known pools (GOAT) refine the weekly/monthly windows from the
+    five-hour spend.
     """
     meta = get_platform(platform)
     names = meta.package_windows if meta else ["5h", "weekly", "monthly"]
@@ -135,7 +151,7 @@ def _windows(api_id: str, platform: str, package_data: dict) -> list:
         if not data:
             continue
         remaining = data.get("percent_remaining", 100 - data.get("usage_percent", 0))
-        if name in ("weekly", "monthly"):
+        if name in ("weekly", "monthly", "total"):
             refined = get_refined_remaining(api_id, target=name)
             if refined is not None:
                 remaining = refined

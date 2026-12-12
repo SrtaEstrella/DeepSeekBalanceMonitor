@@ -1,14 +1,14 @@
 # Contributing
 
-> 本文档描述 v2.4.0 的 Python-Windows 运行时架构与各端约定，供贡献者快速建立基线。
+> 本文档描述 v2.4.1 的 Python-Windows 运行时架构与各端约定，供贡献者快速建立基线。
 > 权威细节（配置/密钥存储/多平台矩阵/忙时算法）见 `CLAUDE.md`；agent 高信号事实见 `AGENTS.md`。
 > 本仓库只维护 Python 版；原 Rust 1.x 与 Rainmeter / Plasma 6 小组件已停止维护。需要 Rust 版本请使用 **Rust 2.x**：<https://github.com/wenyinos/DeepSeekBalanceMonitor/releases/latest>。
 
 ## 项目状态
 
-v2.4.0 包结构；15 平台（DeepSeek/Kimi/StepFun/OpenRouter 按量 + OCGo/MiniMax/Command Code/GLM 套餐）；管理页设为首选按钮；并行/单打双查询模式；概览/订阅页；账户级告警线、月预算与安静时段；密钥测试与失败退避；备份恢复；小工具契约 v3；只维护 Python 版。
+v2.4.1 包结构；16 平台（DeepSeek/Kimi/StepFun/OpenRouter 按量 + OCGo/MiniMax/Command Code/GLM/CodeArts 套餐）；管理页设为首选按钮；并行/单打双查询模式；概览/订阅页；账户级告警线、月预算与安静时段；密钥测试与失败退避；备份恢复；小工具契约 v3；只维护 Python 版。
 
-### 架构总览（v2.4.0 包结构）
+### 架构总览（v2.4.1 包结构）
 
 ```
 src/
@@ -58,10 +58,10 @@ src/
 
 ### 1. 多平台注册表 `src/platforms/registry.py`
 
-- `PlatformMeta`: `key/display_name/default_mode/package_windows/has_status_page/console_url` + `default_billing_period`（billing_period 未设时全链路默认窗口）+ `window_pools`（窗口池美元限额，供余额插值模型；仅 OCGo 设置 5h=$12/周=$30/月=$60，其余平台 None 不精化）
-- 已注册 15 平台：
+- `PlatformMeta`: `key/display_name/default_mode/package_windows/has_status_page/console_url` + `default_billing_period`（billing_period 未设时全链路默认窗口）+ `window_pools`（窗口池美元限额，供余额插值模型；仅 `command_code_goat` 设置 14/35/70）+ `precise_windows`（接口本身已给精确百分比，禁止再用插值覆盖；OpenCode Go 与 CodeArts 为 True）
+- 已注册 16 平台：
   - payg：`deepseek`、`kimi_token_cn/global`（Kimi）、`stepfun_token_cn/global`（StepFun）、`openrouter`（OpenRouter，需 Management Key）
-  - package：`opencode_go`、`minimax_token_cn/global`、`minimax_coding_cn/global`、`command_code`、`command_code_goat`、`glm_coding_cn/global`（GLM Coding Plan）
+  - package：`opencode_go`、`codearts`、`minimax_token_cn/global`、`minimax_coding_cn/global`、`command_code`、`command_code_goat`、`glm_coding_cn/global`（GLM Coding Plan）
 - 添加新平台只需在 PLATFORMS 字典加一行
 - 同文件还承载共享常量：`BILLING_COL_MAP/billing_col()`、`STATUS_ICON`
 
@@ -84,7 +84,27 @@ src/
 - billing_period 平台默认贯通各消费点：icon_renderer、history_dialog（信息栏/折线/日志列/容耗图 `_get_billing_col`）、tray 通知栏均按 `get_platform(...).default_billing_period` 解析；API 表单未选项时落平台默认
 - 若 5h/week/monthly 全缺 → ValueError（无窗口可显示）
 
-### 4. 余额插值模型（OCGo 周/月剩余精化，`storage.get_refined_remaining(_series)`）
+### 3.1 Huawei CodeArts（`src/platforms/codearts.py`）
+
+- 认证：AK/SK，华为云 `SDK-HMAC-SHA256`；`GET https://snap-access.cn-north-4.myhuaweicloud.com/snap-manager/v1/statistics/plugin`。
+- 管理页的凭据字段写 `AK:SK`（冒号分隔；也接受两行）。参与签名的头：
+  `agent-type: PromptCenter`、`content-type: application/json`、`host`、
+  `x-language: zh-cn`、`x-sdk-content-sha256`（空 body SHA-256）、`x-sdk-date`（UTC
+  `YYYYMMDDTHHMMSSZ`）；`authorization` 形如
+  `SDK-HMAC-SHA256 Access=<AK>,SignedHeaders=<...>,Signature=<hex>`。
+- 响应 `data.metrics[]`：`usageTotalPackageCredit` → `total`、
+  `usageBasicPackageCredit` → `basic`、`usageOnDemandPackageCredit` → `on_demand`、
+  `usageBonusPackageCredit` → `bonus`；`package_credit_amount` 是总量，
+  `package_credit_used` / `package_credit_remain` 是已用/剩余。空桶丢弃。
+- 四个窗口都标记 `exact: true`；总积分是 `main_window` 的首选（套餐低额告警）。
+  `package_history` 只存 `basic → h5`、`on_demand → weekly`、`total → monthly`，
+  赠送积分没有历史列，只在当前订阅卡/小工具里显示。
+- 签名实现可对照 Rust `dsmon-core/src/platforms/codearts.rs`；单测覆盖 AK/SK 拆分、
+  业务错误与签名头的确定性。
+
+### 4. 余额插值模型（Command Code GOAT 周/月剩余精化，`storage.get_refined_remaining(_series)`）
+
+> OpenCode Go 已改用 Console `/console/api/go/status` 的精确 micro-cents（`precise_windows=True`），不再走本模型；该平台的 `window_pools` 已移除。
 
 - 目标：把 API 整数周/月剩余%（1% 步长）插值为连续小数（如 70 → 70.43）；日消耗分布为次生
 - **取整语义实证为 round**（区间交集实验排除 floor 5%；绝对重建排除 ceil 0.4%）——因此区间是 `(obs−0.5, obs+0.5]`，**不是** floor 语义的 `(obs−1, obs]`：一位小数下的整数位由 round 决定，允许落在 `raw±0.5` 内（floor 区间会把估计钉在 raw 之上，实测 864/1258 点偏差 >0.5）

@@ -154,6 +154,9 @@ def _fetch_package(api, proxy_url=""):
         elif plat.startswith("glm_"):
             from src.platforms.glm import fetch_glm_quota
             quota = fetch_glm_quota(api_key=key, platform_key=plat, http_proxy=proxy_url)
+        elif plat == "codearts":
+            from src.platforms.codearts import fetch_codearts_quota
+            quota = fetch_codearts_quota(credentials=key, http_proxy=proxy_url)
         else:
             from src.platforms.opencode import fetch_opencode_quota
             quota = fetch_opencode_quota(api_key=key, http_proxy=proxy_url)
@@ -283,6 +286,14 @@ def _do_balance_check_once(app: AppState):
                 r5 = quota.get("5h") or quota.get("rolling")
                 rw = quota.get("weekly")
                 rm = quota.get("monthly")
+                if api.get("platform", "") == "codearts":
+                    # CodeArts credit buckets have no rolling windows. The
+                    # total bucket is tracked in the monthly column, with the
+                    # basic and on-demand buckets in the other two history
+                    # columns; the bonus bucket stays in package_data.
+                    rm = quota.get("total")
+                    r5 = quota.get("basic")
+                    rw = quota.get("on_demand")
                 save_package_record(
                     api_id,
                     h5_percent=r5.get("usage_percent") if r5 else None,
@@ -549,12 +560,20 @@ def on_show_balance(icon, item):
                 "5h": (T("win_5h", lang), "5h rolling"),
                 "weekly": (T("win_weekly", lang), "Weekly"),
                 "monthly": (T("win_monthly", lang), "Monthly"),
+                "total": (T("win_total", lang), "Total credits"),
+                "basic": (T("win_basic", lang), "Basic"),
+                "on_demand": (T("win_on_demand", lang), "On-demand"),
+                "bonus": (T("win_bonus", lang), "Bonus"),
             }
             # map quota keys (MiniMax uses "5h", OCGo uses "rolling")
             window_keys = {
                 "5h": ("5h", "rolling"),
                 "weekly": ("weekly",),
                 "monthly": ("monthly",),
+                "total": ("total",),
+                "basic": ("basic",),
+                "on_demand": ("on_demand",),
+                "bonus": ("bonus",),
             }
             lines = []
             for wkey in windows:
@@ -566,8 +585,9 @@ def on_show_balance(icon, item):
                         break
                 if wdata:
                     remaining = wdata.get("percent_remaining", 100 - wdata.get("usage_percent", 0))
+                    precise = bool(wdata.get("exact"))
                     fine = False
-                    if wkey in ("weekly", "monthly"):
+                    if not precise and wkey in ("weekly", "monthly", "total"):
                         from src.core.storage import get_refined_remaining
                         pref_id = app.config.get("preferred_api_id", "")
                         r = get_refined_remaining(pref_id or "", target=wkey)
@@ -575,7 +595,8 @@ def on_show_balance(icon, item):
                             remaining, fine = r, True
                     reset_s = wdata.get("reset_in_sec", 0)
                     reset_str = format_reset_short(reset_s, lang) if reset_s > 0 else "-"
-                    key = "remaining_pct_fine" if fine else "remaining_pct"
+                    key = ("remaining_pct_exact" if precise else
+                           "remaining_pct_fine" if fine else "remaining_pct")
                     lines.append(f"{label}：{T(key, lang, pct=remaining)}（{reset_str}）")
             # status line only if platform has a status page
             if pmeta and pmeta.has_status_page:

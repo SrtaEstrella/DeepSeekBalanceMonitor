@@ -44,10 +44,14 @@ def _package(platform: str, key: str, proxy: str) -> str:
     elif platform.startswith("glm_"):
         from src.platforms.glm import fetch_glm_quota
         quota = fetch_glm_quota(api_key=key, platform_key=platform, http_proxy=proxy)
+    elif platform == "codearts":
+        from src.platforms.codearts import fetch_codearts_quota
+        quota = fetch_codearts_quota(credentials=key, http_proxy=proxy)
     else:
         from src.platforms.opencode import fetch_opencode_quota
         quota = fetch_opencode_quota(api_key=key, http_proxy=proxy)
-    main = quota.get("monthly") or quota.get("weekly") or quota.get("5h") or quota.get("rolling")
+    main = (quota.get("total") or quota.get("monthly") or quota.get("weekly")
+            or quota.get("5h") or quota.get("rolling"))
     if main:
         remaining = main.get("percent_remaining", 100 - main.get("usage_percent", 0))
         return f"{remaining:.0f}%"

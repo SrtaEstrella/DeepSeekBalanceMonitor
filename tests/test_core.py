@@ -207,8 +207,51 @@ class CommandCodeQuotaTests(unittest.TestCase):
         self.assertEqual(quota["monthly"]["usage_percent"], 0.0)
 
 
+class CodeArtsTests(unittest.TestCase):
+    def test_splits_ak_sk_pairs(self):
+        from src.platforms import codearts
+        self.assertEqual(codearts.split_credentials("AK\nSK"), ("AK", "SK"))
+        self.assertEqual(codearts.split_credentials(" AK : SK "), ("AK", "SK"))
+        with self.assertRaises(ValueError):
+            codearts.split_credentials("only-one")
+        with self.assertRaises(ValueError):
+            codearts.split_credentials("AK:")
+
+    def test_parses_credit_buckets(self):
+        from src.platforms import codearts
+        data = {"code": 0, "data": {"metrics": [
+            {"name": "usageTotalPackageCredit", "package_credit_amount": 100,
+             "package_credit_used": 25, "package_credit_remain": 75},
+            {"name": "usageBasicPackageCredit", "package_credit_amount": "10",
+             "package_credit_remain": "8"},
+            {"name": "usageOnDemandPackageCredit", "package_credit_amount": 5,
+             "package_credit_used": 5},
+            {"name": "usageBonusPackageCredit", "package_credit_amount": 0,
+             "package_credit_used": 0},
+        ]}}
+        quota = codearts._parse_usage(data)
+        self.assertEqual(set(quota), {"total", "basic", "on_demand"})
+        self.assertAlmostEqual(quota["total"]["usage_percent"], 25.0)
+        self.assertAlmostEqual(quota["basic"]["usage_percent"], 20.0)
+        self.assertAlmostEqual(quota["on_demand"]["percent_remaining"], 0.0)
+        self.assertTrue(quota["total"]["exact"])
+
+    def test_business_error_is_an_error(self):
+        from src.platforms import codearts
+        with self.assertRaises(ValueError):
+            codearts._parse_usage({"code": 400, "message": "denied"})
+
+    def test_signature_headers_are_deterministic(self):
+        from src.platforms import codearts
+        first = codearts._signed_headers("AKID", "SECRET", "20261122T120000Z", "abc")
+        second = codearts._signed_headers("AKID", "SECRET", "20261122T120000Z", "abc")
+        self.assertEqual(first["authorization"], second["authorization"])
+        self.assertTrue(first["authorization"].startswith(
+            "SDK-HMAC-SHA256 Access=AKID,SignedHeaders="))
+
+
 class RefinedRemainingTests(unittest.TestCase):
-    """Regression for the OCGo interpolation bug.
+    """Regression for the coarse-window interpolation model (Command Code GOAT).
 
     The API's integer used% is ROUNDED (true usage within obs±0.5), so the
     refined remaining must stay inside raw 100-obs ± 0.5 at every point and
@@ -223,7 +266,7 @@ class RefinedRemainingTests(unittest.TestCase):
       for a ROUNDED observation (true usage may sit anywhere in obs±0.5)
     """
 
-    def _series(self, rows):
+    def _series(self, rows, platform="command_code_goat"):
         """rows: list of (timestamp, h5_percent, monthly_percent) sorted ASC."""
         fd, db = tempfile.mkstemp(suffix=".db")
         import os
@@ -248,7 +291,7 @@ class RefinedRemainingTests(unittest.TestCase):
         patch_db.start()
         self.addCleanup(patch_db.stop)
 
-        cfg = {"apis": [{"id": "tid", "platform": "opencode_go"}]}
+        cfg = {"apis": [{"id": "tid", "platform": platform}]}
         patch_cfg = patch("src.core.config.load_config", return_value=cfg)
         patch_cfg.start()
         self.addCleanup(patch_cfg.stop)
@@ -300,6 +343,16 @@ class RefinedRemainingTests(unittest.TestCase):
             if prev is not None:
                 self.assertLessEqual(rem, prev + 1e-9)   # never rises within period
             prev = rem
+
+    def test_precise_platform_returns_recorded_values(self):
+        rows = [
+            (self._ts(3, 8), 10.0, 20.0),
+            (self._ts(3, 9), 15.0, 21.0),
+            (self._ts(3, 10), 20.0, 22.0),
+        ]
+        ts_v, rem_v = self._series(rows, platform="opencode_go")
+        self.assertEqual(len(ts_v), len(rows))
+        self.assertEqual(rem_v, [80.0, 79.0, 78.0])
 
 
 class ConsumptionRateBalanceBaseTests(unittest.TestCase):
@@ -546,6 +599,49 @@ class RustParityTests(unittest.TestCase):
             quota = fetch_opencode_quota("key")
         self.assertEqual(quota["rolling"]["usage_percent"], 100.0)
         self.assertEqual(quota["rolling"]["percent_remaining"], 0.0)
+
+    def test_opencode_console_meters_are_exact(self):
+        payload = {
+            "product": "go",
+            "access": {
+                "endsAt": "2030-01-01T00:00:00Z",
+                "meters": {
+                    "fiveHour": {
+                        "limitMicroCents": "1200000000",
+                        "usedMicroCents": "2989243",
+                        "resetsAt": "2030-01-01T00:00:00Z",
+                    },
+                    "week": {
+                        "limitMicroCents": "3000000000",
+                        "usedMicroCents": "519998995",
+                        "resetsAt": "2030-01-01T00:00:00Z",
+                    },
+                    "month": {
+                        "limitMicroCents": "6000000000",
+                        "usedMicroCents": "5947639241",
+                    },
+                },
+            },
+        }
+        with patch("src.platforms.opencode.http_get_json", return_value=payload), \
+             patch("src.platforms.opencode._install_proxy"):
+            from src.platforms.opencode import fetch_opencode_quota
+            quota = fetch_opencode_quota("key")
+        self.assertAlmostEqual(quota["rolling"]["usage_percent"], 0.24910358, places=6)
+        self.assertAlmostEqual(quota["weekly"]["usage_percent"], 17.33329983, places=6)
+        self.assertAlmostEqual(quota["monthly"]["usage_percent"], 99.12732068, places=6)
+        self.assertTrue(quota["rolling"]["exact"])
+        self.assertGreater(quota["monthly"]["reset_in_sec"], 0)
+
+    def test_opencode_falls_back_to_public_percentages(self):
+        public = {"usage": {"rolling": {"status": "ok", "percent": 42}}}
+        with patch("src.platforms.opencode.http_get_json", side_effect=[
+                ValueError("console unavailable"), public]), \
+             patch("src.platforms.opencode._install_proxy"):
+            from src.platforms.opencode import fetch_opencode_quota
+            quota = fetch_opencode_quota("key")
+        self.assertEqual(quota["rolling"]["usage_percent"], 42.0)
+        self.assertEqual(quota["rolling"]["percent_remaining"], 58.0)
 
     def test_glm_percentage_is_clamped(self):
         payload = {"code": 0, "success": True, "data": {"limits": [

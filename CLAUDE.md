@@ -78,7 +78,7 @@ cd src/mac && bash ../scripts/build_mac.sh   # macOS 应用
 
 ### 余额与统计口径（Python v2.4.0）
 
-- Python 版当前版本 **v2.4.0**：应用内显示于设置页作者块上方；exe 版本资源见 `scripts/version_info.txt`
+- Python 版当前版本 **v2.4.1**：应用内显示于设置页作者块上方；exe 版本资源见 `scripts/version_info.txt`
 - **负分量不是可用余额**：DeepSeek 各分量各自钳 0，`total_balance` 由钳后分量重算（`充值 -0.10 + 赠送 6.00` → **6.00**，而非 API 原始相加 5.90）；历史负分量行在 `storage._connect()` 幂等修正（`WHERE topped<0 OR granted<0`）
 - **统计读 `total`，不读 `topped`**：消耗可能走赠送余额，只读充值列会得到恒定序列（实测速率恒 0、预计可用算出负值）；预计可用基数 `max(0, 最新 total)`
 - 注意 `total = 充值 + 赠送` 并非所有平台成立（OpenRouter 的 `topped_up_balance` 是累计充值而非剩余现金），故不得对全部历史行按分量重算

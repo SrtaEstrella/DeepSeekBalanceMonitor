@@ -2,6 +2,23 @@
 
 所有值得记录的变更均记录于此。
 
+## Python v2.4.1 (2026-12-11)
+
+### 新增
+
+- **华为云码道 CodeArts 积分额度。** 账户在「管理」页填写 AK 与 SK（用冒号分隔）；
+  请求在本机用 `SDK-HMAC-SHA256` 签名后直接调用
+  `/snap-manager/v1/statistics/plugin`，不依赖本地代理、环境变量或额外登录。订阅页显示
+  总积分、基础积分包、按需积分包与赠送积分包；总积分参与套餐低额告警，小工具载荷同样带
+  这四个窗口。
+
+### 变更
+
+- **OpenCode Go 额度改为精确读取。** 客户端优先请求 Console 的 Go 状态接口
+  （`/console/api/go/status`）的 `usedMicroCents` 与 `limitMicroCents`，百分比会保留小数，
+  不再被公开接口的整数抹掉；该内部接口不可用时回退 `/zen/go/v1/usage`。OpenCode Go 不再使用
+  本地插值模型；Command Code GOAT 仍保留窗口池插值。
+
 ## Python v2.4.0 (2026-11-12)
 
 Python 版对齐 Rust 2.4 的账户化可用性特性，同时保留自己的模型：`apis[]`、首选账户、

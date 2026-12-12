@@ -73,13 +73,13 @@ class AppState:
             name = api.get("name") or api.get("platform") or aid
             if api.get("mode", "payg") == "package":
                 pkg = entry.get("package_data") or {}
-                mp = pkg.get("monthly") or pkg.get("weekly") or pkg.get("5h") or pkg.get("rolling")
+                mp = pkg.get("total") or pkg.get("monthly") or pkg.get("weekly") or pkg.get("5h") or pkg.get("rolling")
                 if not mp:
                     continue
                 rm = mp.get("percent_remaining", 100 - mp.get("usage_percent", 0))
                 if aid == preferred_id:
                     bp = api.get("billing_period") or "monthly"
-                    if bp in ("weekly", "monthly"):
+                    if bp in ("weekly", "monthly", "total"):
                         try:
                             from src.core.storage import get_refined_remaining
                             r = get_refined_remaining(aid, target=bp)
@@ -101,14 +101,14 @@ class AppState:
         with self._lock:
             pd = self.package_data
             if pd:
-                mp = pd.get("monthly") or pd.get("weekly") or pd.get("5h") or pd.get("rolling")
+                mp = pd.get("total") or pd.get("monthly") or pd.get("weekly") or pd.get("5h") or pd.get("rolling")
                 if mp:
                     rm = mp.get("percent_remaining", 100 - mp.get("usage_percent", 0))
                     pref_id = self.config.get("preferred_api_id", "")
                     api = next((a for a in (self.config.get("apis") or [])
                                 if a.get("id") == pref_id), None)
                     bp = (api or {}).get("billing_period") or "monthly"
-                    if bp in ("weekly", "monthly"):
+                    if bp in ("weekly", "monthly", "total"):
                         try:
                             from src.core.storage import get_refined_remaining
                             r = get_refined_remaining(pref_id, target=bp)
@@ -152,7 +152,7 @@ class AppState:
             # package mode: check remaining % using billing_period
             pd = self.package_data
             if pd:
-                mp = pd.get("monthly") or pd.get("weekly") or pd.get("5h") or pd.get("rolling")
+                mp = pd.get("total") or pd.get("monthly") or pd.get("weekly") or pd.get("5h") or pd.get("rolling")
                 if mp:
                     remaining_pct = mp.get("percent_remaining", 100 - mp.get("usage_percent", 0))
                     threshold = self._preferred_line("threshold_package_percent")
@@ -291,7 +291,7 @@ class AppState:
                 title = body = ""
                 if kind == "package":
                     pkg = data.get("package_data") or {}
-                    mp = pkg.get("monthly") or pkg.get("weekly") or pkg.get("5h") or pkg.get("rolling")
+                    mp = pkg.get("total") or pkg.get("monthly") or pkg.get("weekly") or pkg.get("5h") or pkg.get("rolling")
                     if mp:
                         remaining = mp.get("percent_remaining", 100 - mp.get("usage_percent", 0))
                         if remaining < line:

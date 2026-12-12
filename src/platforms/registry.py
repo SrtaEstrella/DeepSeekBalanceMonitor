@@ -32,6 +32,9 @@ class PlatformMeta:
     # coarse window's integer remaining% (see storage.get_refined_remaining_series).
     # None → no refinement (fall back to the raw integer value).
     window_pools: dict | None = None
+    # The API reports exact percentages (OpenCode Go's Console meters), so
+    # storage's interpolation must not replace them with an estimate.
+    precise_windows: bool = False
     # Does this platform have a status page? (affects history table status column)
     has_status_page: bool = False
 
@@ -54,7 +57,19 @@ PLATFORMS = {
         supports_package=True,
         console_url="https://opencode.ai/auth",
         package_windows=["5h", "weekly", "monthly"],
-        window_pools={"5h": 12.0, "weekly": 30.0, "monthly": 60.0},
+        precise_windows=True,
+        has_status_page=False,
+    ),
+    "codearts": PlatformMeta(
+        key="codearts",
+        display_name="Huawei CodeArts",
+        default_mode="package",
+        supports_payg=False,
+        supports_package=True,
+        console_url="https://codearts.huaweicloud.com",
+        package_windows=["total", "basic", "on_demand", "bonus"],
+        default_billing_period="total",
+        precise_windows=True,
         has_status_page=False,
     ),
     "minimax_token_cn": PlatformMeta(
@@ -223,6 +238,11 @@ BILLING_COL_MAP = {
     "5h": "h5_percent",
     "weekly": "weekly_percent",
     "monthly": "monthly_percent",
+    # CodeArts has no rolling windows; its buckets share the three existing
+    # history columns. The bonus bucket has no historical column.
+    "total": "monthly_percent",
+    "basic": "h5_percent",
+    "on_demand": "weekly_percent",
 }
 
 def billing_col(billing_period: str | None, default: str = "monthly_percent") -> str:

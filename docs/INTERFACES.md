@@ -43,7 +43,7 @@
 ```json
 {
   "version": 3,
-  "provider": { "name": "dsmon2", "version": "2.4.0" },
+  "provider": { "name": "dsmon2", "version": "2.4.1" },
   "generated_at": "2026-09-15 10:42:00",
   "lang": "zh",
   "checking": false,
@@ -210,9 +210,11 @@ secure_settings(key PRIMARY KEY, value BLOB, updated_at)
 - `window` 是 `5h` / `weekly` / `monthly`：一个套餐有多个窗口，历史要分得开。**没有 `window` 列的老库
   自动补一列**（`ALTER TABLE … ADD COLUMN window TEXT NOT NULL DEFAULT 'monthly'`），已存在的行按定义
   都是月度——那时只记月度。
-- **窗口的"池"金额是跨实现的事实**：OpenCode Go 的 5h/weekly/monthly 分别是 **$12 / $30 / $60**。
-  端点的周/月只有整数百分比，5h 却是金额；用「本步内花掉的金额 ÷ (池 ÷ 100)」就能把粗百分比细化到
-  小数（`history::refined_percent`）。另一个实现要显示同样的数字，就得用同样的池。
+- **OpenCode Go 的窗口池金额**是 5h/weekly/monthly **$12 / $30 / $60**。Python 2.4.1 起优先读取
+  Console 的 `GET /console/api/go/status`：`access.meters` 提供 `usedMicroCents` /
+  `limitMicroCents`（1 USD = 100,000,000），直接得到精确百分比；该接口不可用时回退公开的
+  `/zen/go/v1/usage`，原样使用其整数百分比，**不做本地推算**。Command Code GOAT 仍使用
+  `window_pools` 的插值模型。
 - **`DELETE` 不会缩小文件**：只有 `PRAGMA wal_checkpoint(TRUNCATE); VACUUM;`（设置页的手动清理）才回收空间。
 
 密钥与密文格式：
@@ -304,8 +306,8 @@ secure_settings(key PRIMARY KEY, value BLOB, updated_at)
 ### 7.1 平台条目 🔒
 
 `catalog::PLATFORMS` 里每条：`key`（稳定标识）、`display_name`（专有名词，不翻译）、`mode`
-（`payg` / `package`）、`windows`（package 才有：`["5h","weekly","monthly"]` 等）、`console_url`、
-`implemented`（客户端是否已实现）。
+（`payg` / `package`）、`windows`（package 才有：`["5h","weekly","monthly"]`、
+`["total","basic","on_demand","bonus"]` 等）、`console_url`、`implemented`（客户端是否已实现）。
 
 `key` 有三重身份，三处必须是同一个字符串：配置里的平台标识、`secure_settings` 的键、历史表的
 `platform` / `provider` 列。
@@ -315,7 +317,9 @@ secure_settings(key PRIMARY KEY, value BLOB, updated_at)
 ### 7.2 窗口键与 i18n 键 🔒
 
 窗口名到 i18n 键的映射由 `catalog::window_label_key` 给出：`5h` → `window_5h`、`weekly` →
-`window_weekly`、`monthly` → `window_monthly`。数据接口只传键，文案由客户端查表。
+`window_weekly`、`monthly` → `window_monthly`，以及 CodeArts 的 `total` → `window_total`、
+`basic` → `window_basic`、`on_demand` → `window_on_demand`、`bonus` → `window_bonus`。
+数据接口只传键，文案由客户端查表。
 
 ### 7.3 客户端形态与币种 ⚙️（返回结构是契约）
 

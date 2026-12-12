@@ -12,8 +12,24 @@ from src.core.storage import get_refined_remaining, get_today_spend
 from src.platforms.opencode import format_reset_short
 from src.platforms.registry import get_platform
 
-_WINDOW_KEYS = {"5h": ("5h", "rolling"), "weekly": ("weekly",), "monthly": ("monthly",)}
-_WINDOW_LABELS = {"5h": "win_5h", "weekly": "win_weekly", "monthly": "win_monthly"}
+_WINDOW_KEYS = {
+    "5h": ("5h", "rolling"),
+    "weekly": ("weekly",),
+    "monthly": ("monthly",),
+    "total": ("total",),
+    "basic": ("basic",),
+    "on_demand": ("on_demand",),
+    "bonus": ("bonus",),
+}
+_WINDOW_LABELS = {
+    "5h": "win_5h",
+    "weekly": "win_weekly",
+    "monthly": "win_monthly",
+    "total": "win_total",
+    "basic": "win_basic",
+    "on_demand": "win_on_demand",
+    "bonus": "win_bonus",
+}
 
 
 class SubscriptionsFrame(ttk.Frame):
@@ -102,8 +118,9 @@ class SubscriptionsFrame(ttk.Frame):
             if not data:
                 continue
             remaining = data.get("percent_remaining", 100 - data.get("usage_percent", 0))
+            precise = bool(data.get("exact"))
             fine = False
-            if wkey in ("weekly", "monthly"):
+            if not precise and wkey in ("weekly", "monthly", "total"):
                 refined = get_refined_remaining(aid, target=wkey)
                 if refined is not None:
                     remaining, fine = refined, True
@@ -111,10 +128,15 @@ class SubscriptionsFrame(ttk.Frame):
             row = tk.Frame(card)
             row.pack(fill="x", padx=8, pady=2)
             tk.Label(row, text=T(_WINDOW_LABELS.get(wkey, wkey), lang),
-                     width=7, anchor="w").pack(side="left")
+                     width=10, anchor="w").pack(side="left")
             ttk.Progressbar(row, value=max(0.0, min(100.0, remaining)),
                             maximum=100, length=180).pack(side="left", padx=(4, 8))
-            value = f"{remaining:.1f}%" if fine else f"{remaining:.0f}%"
+            if precise:
+                value = f"{remaining:.2f}%"
+            elif fine:
+                value = f"{remaining:.1f}%"
+            else:
+                value = f"{remaining:.0f}%"
             tk.Label(row, text=f"{value}  {format_reset_short(reset, lang) if reset > 0 else '-'}",
                      anchor="w").pack(side="left")
 
