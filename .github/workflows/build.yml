@@ -58,10 +58,6 @@ jobs:
             --log-level INFO `
             main.py
 
-      - name: Build Rainmeter skin
-        continue-on-error: true
-        run: powershell -ExecutionPolicy Bypass -File scripts/build_rmskin.ps1
-
       - name: Upload unsigned artifact (SignPath)
         id: upload-unsigned
         if: ${{ env.SIGNPATH_API_TOKEN != '' && env.SIGNPATH_ORG_ID != '' && env.SIGNPATH_PROJECT_SLUG != '' }}
@@ -99,8 +95,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $assets = @(Get-Item dist/DeepSeekBalanceMonitor.exe)
-          $rmskin = Get-Item "dist/*.rmskin" -ErrorAction SilentlyContinue
-          if ($rmskin) { $assets += $rmskin }
           gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:GITHUB_REF_NAME $assets --clobber --repo $env:GITHUB_REPOSITORY

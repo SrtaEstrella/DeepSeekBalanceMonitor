@@ -17,6 +17,7 @@ class MainWindow:
         self._win = None
         self._notebook = None
         self._tabs = {}
+        self._failed_tabs = set()   # builders that raised; the background prebuild skips them
         self._win_icon_handles = []
 
     def _ensure(self):
@@ -98,10 +99,6 @@ class MainWindow:
             from src.ui.history_dialog import HistoryFrame
             return HistoryFrame(parent, self.app)
 
-        def _build_subscriptions(parent):
-            from src.ui.subscriptions_frame import SubscriptionsFrame
-            return SubscriptionsFrame(parent, self.app)
-
         def _build_settings(parent):
             from src.ui.settings_dialog import SettingsFrame
             return SettingsFrame(parent, self.app, on_save=self._on_settings_saved)
@@ -109,7 +106,6 @@ class MainWindow:
         _register("overview", T("overview", lang), _build_overview)
         _register("manage", T("manage", lang), _build_manage)
         _register("history", T("dashboard", lang), _build_dashboard)
-        _register("subscriptions", T("subscriptions", lang), _build_subscriptions)
         _register("settings", T("settings", lang).rstrip("…"), _build_settings)
         if self.app.demo_mode:
             def _build_dev(parent):
@@ -246,6 +242,7 @@ class MainWindow:
             return w
         except Exception as e:
             log(f"Failed to build {key} tab: {e}")
+            self._failed_tabs.add(key)
             return None
 
     def _on_tab_changed(self, e):
@@ -329,7 +326,7 @@ class MainWindow:
         # per tick (chained), so no single callback blocks the UI long enough to jank
         def _prebuild_next():
             for k in self._holders:
-                if k not in self._tabs:
+                if k not in self._tabs and k not in self._failed_tabs:
                     self._ensure_tab(k)
                     try:
                         w = self._tabs.get(k)
@@ -393,7 +390,7 @@ class MainWindow:
                 sett.refresh_preferred_selector()
         except Exception:
             pass
-        for key in ("overview", "subscriptions"):
+        for key in ("overview",):
             try:
                 page = self._tabs.get(key)
                 if page is not None and hasattr(page, "refresh"):

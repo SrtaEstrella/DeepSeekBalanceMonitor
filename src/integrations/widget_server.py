@@ -6,8 +6,6 @@ payload `docs/INTERFACES.md` §1 defines, on the port that contract fixes. A
 Python build implementing only that section drives the widget without the
 widget changing a line.
 
-The Rainmeter interface (port 17654, a different text shape) stays as it is
-for the older widget — both run side by side; this one has no switch of its
 own and listens whenever the application runs.
 """
 import json
@@ -32,7 +30,7 @@ PORT = 18964
 # The payload format version the widget speaks; it refuses unknown majors.
 PAYLOAD_VERSION = 3
 # Whose data this is, for the widget's diagnostics.
-PROVIDER = {"name": "deepseek-balance-monitor", "version": "2.4.1"}
+PROVIDER = {"name": "deepseek-balance-monitor", "version": "2.4.2"}
 
 # `days` only affects the balance curve; anything else is a seven-day one.
 DAYS = (1, 7, 30)

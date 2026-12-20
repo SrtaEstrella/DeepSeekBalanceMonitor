@@ -2,6 +2,19 @@
 
 All notable changes to DeepSeek Balance Monitor are documented here.
 
+## Python v2.4.2 (2026-12-20)
+
+### Changed
+
+- **Rainmeter support removed.** The 17654 interface, its skins, build scripts and CI are gone; the desktop widget is only the Rust 2.x `dsmon2-widget`.
+- **Subscriptions folded into Overview.** The separate Subscriptions tab is gone; a plan account's quota windows and today's use now expand on its Overview card.
+- **Per-account alert line is now a "Custom alert line" switch** (off by default). When on, the account is judged by its own line; when off, no account line is set — no more "enter 0 for the global line".
+
+### Fixed
+
+- **Monthly budget**: the preferred account's budget now triggers the over-budget notification too.
+- UI details: the API edit/add dialog now sizes to its content (fixes right-edge clipping and a blank tail at high DPI), plan accounts no longer show the monthly-budget field, hint wording and wrapping were tidied, and the default "fast" tray colour is slightly darker.
+
 ## Python v2.4.1 (2026-12-11)
 
 ### Added

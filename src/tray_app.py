@@ -21,7 +21,6 @@ from src.platforms.deepseek import fetch_balance, fetch_service_status, install_
 from src.platforms.minimax import fetch_minimax_service_status
 from src.ui.icon_renderer import create_icon_image
 from src.core.app_state import AppState
-from src.integrations.rainmeter_server import start_rainmeter_server
 from src.integrations.widget_server import start_widget_server
 from src.core.storage import save_balance_record, prune_old_data, get_consumption_rate, save_package_record, get_package_history_page
 
@@ -1014,12 +1013,8 @@ def main():
         prune_old_data(retention)
 
     # The dsmon2-widget interface is always on while the application runs
-    # (INTERFACES §1: no switch of its own); the Rainmeter one keeps its
-    # switch for the older widget, which is retired later.
+    # (INTERFACES §1: no switch of its own).
     start_widget_server(app)
-
-    if app.config.get("rainmeter_enabled", True):
-        start_rainmeter_server(app)
 
     # First-time setup: no APIs → open manage tab — don't block, tray stays with gray icon
     apis = app.config.get("apis") or []

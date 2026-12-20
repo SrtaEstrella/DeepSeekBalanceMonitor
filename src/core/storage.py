@@ -14,10 +14,10 @@ from src.platforms.registry import billing_col as BILLING_COL_MAP_REF
 def _connect():
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(DB_FILE))
-    # WAL keeps the readers (Rainmeter thread, history window, macOS app) off
-    # the writer's lock. No busy-timeout statement is needed: Python's sqlite3
-    # already connects with a 5 s timeout, so a lost write race waits instead
-    # of raising "database is locked".
+    # WAL keeps the readers (the widget server, the history window, the macOS
+    # app) off the writer's lock. No busy-timeout statement is needed: Python's
+    # sqlite3 already connects with a 5 s timeout, so a lost write race waits
+    # instead of raising "database is locked".
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS balance_history (

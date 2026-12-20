@@ -1,4 +1,4 @@
-﻿"""
+"""
 Tray icon image generation - rounded-rectangle with bold balance label.
 """
 from PIL import Image, ImageDraw, ImageFont
@@ -12,7 +12,7 @@ THEMES = {
     "default": {
         "ok":       (60, 105, 102, 255),
         "low":      (185, 70, 60, 255),
-        "fast":     (230, 145, 40, 255),
+        "fast":     (200, 122, 28, 255),
         "degraded": (120, 105, 90, 255),
         "nodata":   (105, 105, 110, 255),
     },
