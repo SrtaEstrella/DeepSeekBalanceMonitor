@@ -80,9 +80,15 @@ class MainWindow:
         self._holders = {}    # key -> placeholder frame inside notebook
         self._builders = {}   # key -> callable(parent) -> content widget
 
-        def _register(key, title, builder):
+        from src.ui.icons import get_icon
+
+        def _register(key, title, builder, icon_name=None):
             holder = ttk.Frame(nb)
-            nb.add(holder, text=title)
+            ico = get_icon(icon_name, 14, "#455a64") if icon_name else None
+            if ico is not None:
+                nb.add(holder, text=title, image=ico, compound="left")
+            else:
+                nb.add(holder, text=title)
             self._holders[key] = holder
             self._builders[key] = builder
 
@@ -106,16 +112,16 @@ class MainWindow:
             from src.ui.settings_dialog import SettingsFrame
             return SettingsFrame(parent, self.app, on_save=self._on_settings_saved)
 
-        _register("overview", T("overview", lang), _build_overview)
-        _register("manage", T("manage", lang), _build_manage)
-        _register("history", T("dashboard", lang), _build_dashboard)
-        _register("subscriptions", T("subscriptions", lang), _build_subscriptions)
-        _register("settings", T("settings", lang).rstrip("…"), _build_settings)
+        _register("overview", T("tab_overview", lang), _build_overview, "overview")
+        _register("manage", T("tab_manage", lang), _build_manage, "wallet")
+        _register("history", T("tab_dashboard", lang), _build_dashboard, "chart")
+        _register("subscriptions", T("tab_subscriptions", lang), _build_subscriptions, "layers")
+        _register("settings", T("tab_settings", lang), _build_settings, "settings")
         if self.app.demo_mode:
             def _build_dev(parent):
                 from src.tray_app import DevFrame
                 return DevFrame(parent, self.app)
-            _register("dev", T("dev_tools", lang), _build_dev)
+            _register("dev", T("tab_dev", lang), _build_dev, "settings")
 
         nb.bind("<<NotebookTabChanged>>", self._on_tab_changed)
 
