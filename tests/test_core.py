@@ -155,56 +155,64 @@ class MacKeystoreTests(unittest.TestCase):
 
 
 class CommandCodeQuotaTests(unittest.TestCase):
-    def test_monthly_cap_inferred_from_window_caps(self):
+    def test_four_step_nested_window_limits_and_iso_reset(self):
         from src.platforms import command_code
-        for (five, weekly), cap in {
-            (3, 6): 10.0,      # Go
-            (14, 35): 70.0,    # GOAT
-            (16, 40): 80.0,    # Pro
-            (45, 90): 150.0,   # Max 10x
-            (90, 180): 300.0,  # Max 20x
-            (12, 24): 40.0,    # Team Pro
-        }.items():
-            limits = {"fiveHour": {"cap": five}, "weekly": {"cap": weekly}}
-            self.assertEqual(command_code._monthly_cap_from_windows(limits), cap)
-        # Uncatalogued caps / no windows (pay-as-you-go) -> no monthly window
-        self.assertIsNone(command_code._monthly_cap_from_windows(
-            {"fiveHour": {"cap": 10}, "weekly": {"cap": 20}}))
-        self.assertIsNone(command_code._monthly_cap_from_windows({}))
-
-    def test_fetch_quota_reports_monthly_without_plan_id(self):
-        from src.platforms import command_code
-        whoami = {"success": True, "org": None}
+        whoami = {"success": True, "org": {"id": "org-1"}}
         credits = {
-            "credits": {"monthlyCredits": 55.0},
+            "credits": {
+                "monthlyCredits": 12.5,
+                "purchasedCredits": 3.0,
+                "freeCredits": 0.5,
+                "windowLimits": {
+                    "limited": True,
+                    "fiveHour": {"used": 4.0, "cap": 14.0, "resetAt": "2030-01-01T01:00:00Z"},
+                    "weekly": {"used": 12.0, "cap": 40.0, "resetAt": "2030-01-05T00:00:00Z"},
+                },
+            }
+        }
+        subscription = {
+            "data": {
+                "currentPeriodStart": "2029-12-01T00:00:00Z",
+                "currentPeriodEnd": "2030-01-02T00:00:00Z",
+            }
+        }
+        summary = {"totalCost": 7.0}
+        with patch("src.platforms.command_code.http_get_json",
+                   side_effect=[whoami, credits, subscription, summary]) as mock_get:
+            quota = command_code.fetch_command_code_quota("test-key")
+        self.assertEqual(mock_get.call_count, 4)
+        self.assertIn("orgId=org-1", mock_get.call_args_list[1].args[0])
+        self.assertAlmostEqual(quota["5h"]["usage_percent"], 4.0 / 14.0 * 100.0)
+        self.assertAlmostEqual(quota["weekly"]["usage_percent"], 30.0)
+        self.assertEqual(quota["monthly"]["used"], 7.0)
+        self.assertEqual(quota["monthly"]["cap"], 23.0)
+        self.assertAlmostEqual(quota["monthly"]["usage_percent"], 7.0 / 23.0 * 100.0)
+
+    def test_top_level_limits_and_expired_account(self):
+        from src.platforms import command_code
+        credits_expired = {
+            "credits": {"monthlyCredits": 0, "purchasedCredits": 0, "freeCredits": 0},
+            "windowLimits": {"limited": False},
+        }
+        quota = command_code._parse_quota(credits_expired, None, {"totalCost": 0}, now=0)
+        self.assertEqual(quota["monthly"]["usage_percent"], 100.0)
+        self.assertNotIn("5h", quota)
+        self.assertNotIn("weekly", quota)
+
+        now = 1_767_225_600
+        credits_top = {
+            "credits": {"monthlyCredits": 70.0},
             "windowLimits": {
+                "limited": True,
                 "fiveHour": {"used": 0, "cap": 14, "resetAt": 0},
-                "weekly": {"used": 3.5, "cap": 35, "resetAt": 0},
+                "weekly": {"used": 7, "cap": 35, "resetAt": (now + 7200) * 1000},
             },
         }
-        with patch("src.platforms.command_code.http_get_json",
-                   side_effect=[whoami, credits]):
-            quota = command_code.fetch_command_code_quota("test-key")
-        self.assertAlmostEqual(quota["monthly"]["percent_remaining"], 55.0 / 70.0 * 100.0)
-        self.assertAlmostEqual(quota["monthly"]["usage_percent"], 100.0 - 55.0 / 70.0 * 100.0)
-        self.assertEqual(quota["monthly"]["reset_in_sec"], 0)
-        self.assertAlmostEqual(quota["weekly"]["percent_remaining"], 90.0)
-
-    def test_bonus_credits_are_not_clamped(self):
-        from src.platforms import command_code
-        whoami = {"success": True, "org": None}
-        credits = {
-            "credits": {"monthlyCredits": 90.0},
-            "windowLimits": {
-                "fiveHour": {"used": 0, "cap": 14},
-                "weekly": {"used": 1.0, "cap": 35},
-            },
-        }
-        with patch("src.platforms.command_code.http_get_json",
-                   side_effect=[whoami, credits]):
-            quota = command_code.fetch_command_code_quota("test-key")
-        self.assertGreater(quota["monthly"]["percent_remaining"], 100.0)
-        self.assertEqual(quota["monthly"]["usage_percent"], 0.0)
+        quota2 = command_code._parse_quota(credits_top, None, {"totalCost": 0}, now=now)
+        self.assertEqual(quota2["5h"]["reset_in_sec"], 0)
+        self.assertEqual(quota2["weekly"]["reset_in_sec"], 7200)
+        self.assertEqual(quota2["monthly"]["cap"], 70.0)
+        self.assertEqual(quota2["monthly"]["usage_percent"], 0.0)
 
 
 class CodeArtsTests(unittest.TestCase):
@@ -593,8 +601,7 @@ class RustParityTests(unittest.TestCase):
     # ── Quota percentages clamped to 0–100 (shared contract §7.3) ───────────
     def test_opencode_percentage_is_clamped(self):
         payload = {"usage": {"rolling": {"status": "ok", "percent": 150}}}
-        with patch("src.platforms.opencode.http_get_json", return_value=payload), \
-             patch("src.platforms.opencode._install_proxy"):
+        with patch("src.platforms.opencode.http_get_json", return_value=payload):
             from src.platforms.opencode import fetch_opencode_quota
             quota = fetch_opencode_quota("key")
         self.assertEqual(quota["rolling"]["usage_percent"], 100.0)
@@ -623,8 +630,7 @@ class RustParityTests(unittest.TestCase):
                 },
             },
         }
-        with patch("src.platforms.opencode.http_get_json", return_value=payload), \
-             patch("src.platforms.opencode._install_proxy"):
+        with patch("src.platforms.opencode.http_get_json", return_value=payload):
             from src.platforms.opencode import fetch_opencode_quota
             quota = fetch_opencode_quota("key")
         self.assertAlmostEqual(quota["rolling"]["usage_percent"], 0.24910358, places=6)
@@ -636,8 +642,7 @@ class RustParityTests(unittest.TestCase):
     def test_opencode_falls_back_to_public_percentages(self):
         public = {"usage": {"rolling": {"status": "ok", "percent": 42}}}
         with patch("src.platforms.opencode.http_get_json", side_effect=[
-                ValueError("console unavailable"), public]), \
-             patch("src.platforms.opencode._install_proxy"):
+                ValueError("console unavailable"), public]):
             from src.platforms.opencode import fetch_opencode_quota
             quota = fetch_opencode_quota("key")
         self.assertEqual(quota["rolling"]["usage_percent"], 42.0)
@@ -647,8 +652,7 @@ class RustParityTests(unittest.TestCase):
         payload = {"code": 0, "success": True, "data": {"limits": [
             {"type": "TOKENS_LIMIT", "percentage": 150},
             {"type": "TOKENS_LIMIT", "percentage": -20}]}}
-        with patch("src.platforms.glm.http_get_json", return_value=payload), \
-             patch("src.platforms.glm._install_proxy"):
+        with patch("src.platforms.glm.http_get_json", return_value=payload):
             from src.platforms.glm import fetch_glm_quota
             quota = fetch_glm_quota("key", platform_key="glm_coding_cn")
         self.assertEqual(quota["5h"]["usage_percent"], 100.0)
@@ -662,8 +666,7 @@ class RustParityTests(unittest.TestCase):
              "current_interval_remaining_percent": 150,
              "current_weekly_remaining_percent": -5,
              "end_time": 0, "weekly_end_time": 0}]}}
-        with patch("src.platforms.minimax.http_get_json", return_value=payload), \
-             patch("src.platforms.minimax._install_proxy"):
+        with patch("src.platforms.minimax.http_get_json", return_value=payload):
             from src.platforms.minimax import fetch_minimax_quota
             quota = fetch_minimax_quota("minimax_token_cn", "key")
         self.assertEqual(quota["5h"]["percent_remaining"], 100.0)

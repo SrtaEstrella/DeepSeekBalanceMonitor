@@ -9,8 +9,12 @@ import hashlib
 import hmac
 from datetime import datetime, timezone
 
-from src.platforms._http import install_proxy as _install_proxy
-from src.platforms._http import http_get_json
+from src.platforms._http import (
+    clean_header_token,
+    http_get_json,
+    json_f64,
+    sanitize_message,
+)
 
 HOST = "snap-access.cn-north-4.myhuaweicloud.com"
 PATH = "/snap-manager/v1/statistics/plugin"
@@ -34,7 +38,7 @@ def split_credentials(raw: str) -> tuple[str, str]:
         ak, sk = text.split(":", 1)
     else:
         raise ValueError("CodeArts needs an AK and an SK (two lines, or AK:SK).")
-    ak, sk = ak.strip(), sk.strip()
+    ak, sk = clean_header_token(ak), clean_header_token(sk)
     if not ak or not sk:
         raise ValueError("CodeArts needs both an AK and an SK.")
     return ak, sk
@@ -74,10 +78,8 @@ def _signed_headers(ak: str, sk: str, date: str, payload_hash: str) -> dict[str,
 
 
 def _number(value) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return 0.0
+    parsed = json_f64(value)
+    return parsed if parsed is not None else 0.0
 
 
 def _parse_usage(data: dict) -> dict:
@@ -120,6 +122,8 @@ def _parse_usage(data: dict) -> dict:
             "usage_percent": percent,
             "percent_remaining": max(0.0, 100.0 - percent),
             "reset_in_sec": 0,
+            "used": used,
+            "cap": limit,
             "exact": True,
         }
 
@@ -131,10 +135,12 @@ def _parse_usage(data: dict) -> dict:
 def fetch_codearts_quota(credentials: str, http_proxy: str = "") -> dict:
     """Read the account's CodeArts credit buckets."""
     ak, sk = split_credentials(credentials)
-    _install_proxy(http_proxy or "")
     date = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     signed = _signed_headers(ak, sk, date, _sha256_hex(b""))
     # urllib sets Host itself; signing it is enough.
     headers = {name: value for name, value in signed.items() if name != "host"}
-    data = http_get_json(URL, headers=headers, timeout=15)
+    try:
+        data = http_get_json(URL, headers=headers, timeout=15, proxy_url=http_proxy)
+    except Exception as e:
+        raise ValueError(f"CodeArts request failed: {sanitize_message(str(e))}")
     return _parse_usage(data)
