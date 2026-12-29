@@ -2,6 +2,30 @@
 
 所有值得记录的变更均记录于此。
 
+## Python v2.5.1 (2026-12-29)
+
+同步 Rust 2.x 自 `v2.4.2` 以来至 `v2.5.1` 的全部 Python 侧改进（`rust-windows/`、`rust-linux/` 与 Rainmeter 保持停维不变）。
+
+### 新增
+
+- **新平台家族（共 10 家族 23 可选条目）**：
+  - **Xiaomi MiMo**：按量余额（`mimo`，`sk-` Key，`total_available - frozen_balance`）与 Token Plan（`mimo_token_plan`，`tp-` Key，解析 `quota` 积分池与 UTC `period.end_at`）。
+  - **Kimi For Coding**：`kimi_coding_cn` / `kimi_coding_global`（旧计数窗口优先，`usages.*_ratio` 补齐 `monthly` 与 `monthly_code`）。
+  - **StepFun Step Plan**：`stepfun_plan_cn` / `stepfun_plan_global`（兼容 `coding` 与 `token` 双形态）。
+  - **GLM 按量余额**：`glm_payg_cn` / `glm_payg_global`（优先取 `availableBalance`）。
+  - `command_code_goat` 保留为隐藏兼容别名，老配置自动路由到新 4 步查询。
+- **桌面小工具卡片拖动排序**：账户管理页新增「桌面小工具卡片顺序」面板，支持拖动左侧 6 点把手或点击上下箭头跨类型混排余额与订阅卡片，持久化至自有字段 `widget_order` 并实时同步到 18964 载荷。
+- **按套餐周期统计图与手动到期日（`billing_day`）**：每个订阅账户均可在订阅卡片标题栏或表单内独立设置每月重置日（1–31，留空自动推算）；订阅页改为双列紧凑合一卡片（单数落单卡片固定占左半栏），内嵌 `Canvas` 柱状图支持「本周期 / 各周期」切换及前后翻页。
+- **主窗口图标化与配置引导**：新增 `src/ui/icons.py`（基于已有 `Pillow` 绘制小图标，消除缺字方框）；账户为空时展示 3 步快速配置引导卡，平台下拉与工具栏新增官方控制台直达外链；总览页升级为汇总刷新栏 + 双列多窗口进度条。
+
+### 修复与加固
+
+- **全平台客户端对齐 `cc-switch`**：DeepSeek 多币种过滤 0 余额空钱包；GLM Coding 按 `unit` 识别 `5h`/`weekly`、默认裸 Key 401 回退 `Bearer`；MiniMax 处理 `current_weekly_status == 3/2`、跳过媒体模型、Coding 首选 `api.` 域名、状态页未知不再假报正常；Command Code 升级 4 步 `/alpha` 查询移除硬编码价格表；OpenCode Go 公开回退切换至 `/inference/go/v1/usage` → `/zen/go/v1/usage` 并丢弃 0% 滚动占位倒计时；OpenRouter 403 回退 `/api/v1/key`；CodeArts 补充 `used`/`cap`。
+- **HTTP 安全基座**：`src/platforms/_http.py` 新增 `clean_header_token`、1 MiB/4 MiB 响应体上限、`sanitize_message`（含 `tp-` 脱敏）、`json_f64`、`parse_reset_seconds` 及线程局部 `OpenerDirector`（消除多线程并发代理竞态）。
+- **存储、配置与备份加固**：`save_config` 改为唯一临时文件 + `fsync` + `os.replace` 原子写（含重试）；日志超 2 MiB 自动轮转并脱敏/转义换行；备份先写临时目录再原子改名并拦截自恢复与损坏密钥文件；`package_history` 向后兼容新增 `monthly_code_percent`、`monthly_code_reset`、`primary_used`、`primary_cap` 并启用 `PRAGMA user_version=2`（保留负数桶归一化）；新增 120s 写入去重；`get_today_spend` 改读 `total` 并隔离币种；`get_package_daily_usage` 按 `primary_window` 自动回退；重复密钥改为表单内联红色报错拦截。
+- **18964 小工具服务端加固**：版本号升至 `2.5.1`、`HEATMAP_DAYS = 36`、新增 `window_monthly_code`、按 `widget_order` 输出、顶层 `today_spend` 取首个有消耗账户、新增回环 `Host` 校验（403）、8 KiB 请求限制、`/check` 5s 冷却与按 revision 缓存序列化载荷。
+- **订阅页细节**：统一隐藏未返回窗口；倒计时列按实测文本宽度显示，避免长倒计时左侧截字；美元池与积分池分别按 `$x.xx` 与千分位整数展示。
+
 ## Python v2.4.1 (2026-12-11)
 
 ### 新增

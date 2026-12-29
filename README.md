@@ -22,22 +22,24 @@ The desktop widget (Rust 2.x `dsmon2-widget`, 2.4.0+) reads this Python build ov
 
 ## Current Version Highlights
 
-- OpenCode Go exact quota (Python v2.4.1): the client prefers the Console Go status endpoint (`/console/api/go/status`) and its `usedMicroCents` / `limitMicroCents`, so the 5-hour, weekly and monthly percentages keep their decimals; if the endpoint is unavailable it falls back to the public endpoint's integers, with no local interpolation for OpenCode Go.
-- Huawei Cloud CodeArts (Python v2.4.1): enter an AK/SK pair (colon-separated); the request is signed locally with `SDK-HMAC-SHA256` and sent straight to the statistics endpoint. The subscriptions page shows the total, basic, on-demand and bonus credit buckets, and the total bucket takes part in the package low-line alert.
+- **Python v2.5.1 (synced with Rust 2.x v2.4.2–v2.5.1)**:
+  - **10 families, 23 platforms**: adds Xiaomi MiMo (balance / Token Plan), Kimi For Coding (CN / Global), StepFun Step Plan (CN / Global), and GLM Balance (CN / Global); aligns DeepSeek, GLM Coding, MiniMax, Command Code (4-step `/alpha` flow), OpenCode Go (`/inference/go/v1/usage` fallback), OpenRouter (403 `/key` fallback), and CodeArts (`used`/`cap`).
+  - **Desktop widget drag-reorder**: the Manage page adds a "Desktop widget card order" panel with drag handles and up/down buttons across balance and subscription cards, synced via `widget_order`; the 18964 server adds `HEATMAP_DAYS = 36`, `window_monthly_code`, loopback `Host` check, 8 KiB request cap, 5 s `/check` cooldown, and caching.
+  - **Main window UI upgrade**: unified 2-column subscription cards (an odd trailing card stays in the left column) with embedded `Canvas` billing-cycle charts, per-account reset day (`billing_day`), and non-clipping countdowns; Pillow icons, 3-step setup guide, direct console links, inline duplicate-key validation, and a 2-column Overview page with multi-window bars.
+  - **Hardening**: request-local HTTP openers, `clean_header_token`, 1 MiB / 4 MiB body caps, `tp-` redaction; atomic config writes, 2 MiB log rotation, atomic backups and restore validation; backwards-compatible `package_history` columns (`user_version=2`), 120 s deduplication, and `total`-based currency-isolated spend.
+- **Python v2.4.1**: exact OpenCode Go meters from `/console/api/go/status`; Huawei Cloud CodeArts credit buckets signed locally with `SDK-HMAC-SHA256`.
+
+<details>
+<summary>Older highlights (v2.4.0 and earlier)</summary>
+
 - Account usability (Python v2.4.0): an Overview page and a Subscriptions page; each account can carry its own alert line, monthly budget and alert switch; quiet hours silence every notification; a key can be tested before saving and is refused when another account already uses it; a failing account backs off exponentially and its failure episode is announced once; the settings page backs up and restores the data directory.
 - The widget contract is v3: `platforms[]` carries `account_id`, `account_name` and each account's own `today_spend`, and an account can be hidden from the panel. The Rust 2.x `dsmon2-widget` reads this build directly.
-- DeepSeek service status is parsed from a dual source: the official status page `status.deepseek.com` first, falling back to FlashDuty's backend host; this also fixes a long-standing bug where an outage was never reported (the previous source was FlashDuty's own status page).
-- Balance and statistics semantics (Python v2.4.0): negative buckets clamp to 0 and the total is derived from the clamped buckets, so the granted balance is no longer cancelled by a negative top-up; the consumption rate and the estimated-hours figure read the total column and clamp the base at 0.
+- DeepSeek service status is parsed from a dual source: the official status page `status.deepseek.com` first, falling back to FlashDuty's backend host; this also fixes a long-standing bug where an outage was never reported.
+- Balance and statistics semantics (Python v2.4.0): negative buckets clamp to 0 and the total is derived from the clamped buckets; consumption rate and estimated-hours read the total column and clamp the base at 0.
 - Hardening and performance (Python v2.4.0): the local status endpoint is no longer open to browsers, a second launch is refused, an unreadable config is backed up as `config.json.corrupt`, export paths expand `~`/`%VAR%`, quota percentages clamp to 0–100, and the main window no longer stalls on first open.
-- Custom icon styling with 5 preset colour themes, custom hex colours, and an icon stroke toggle.
-- History viewer with paginated balance records, an interactive trend chart, and consumption rate analysis.
-- CSV export with a configurable save path.
-- Busy-hour consumption rate estimation (filters idle/flat periods) in balance notifications and the history viewer.
-- HTTP proxy support.
-- Balance detail notifications now use emoji-prefixed lines and relative last-check time.
-- Demo mode for testing without a real API key: developer tools panel on Py-Win/Py-Mac.
-- Encrypted API key storage: Fernet + SQLite on Py-Win, Keychain on Py-Mac.
-- OpenCode Go / CodeArts / Command Code / GLM / MiniMax quota: add the platform on the Manage page; the dashboard and subscriptions page show each plan's windows.
+- Custom icon themes, paginated history viewer with CSV export, HTTP proxy, demo mode (`--demo`), and encrypted key storage (Fernet + SQLite on Py-Win, Keychain on Py-Mac).
+
+</details>
 
 ## Features
 
@@ -46,7 +48,7 @@ The desktop widget (Rust 2.x `dsmon2-widget`, 2.4.0+) reads this Python build ov
 - **Balance details** — Left-click the icon to see balance (emoji-prefixed), consumption rate, API service status, and relative last-check time.
 - **History viewer** — Paginated table of all balance records with interactive trend chart and consumption rate analysis. CSV export.
 - **Settings** — API key (Fernet + SQLite encrypted storage), check interval, alert threshold, alert mode, icon theme, proxy, and more.
-- **OpenCode Go / CodeArts / Command Code / GLM / MiniMax quota** — Add the platform on the Manage page; the dashboard and subscriptions page show each plan's windows, with encrypted credential storage.
+- **10 families, 23 platforms** — DeepSeek, OpenCode Go, Command Code, Huawei CodeArts, GLM (Coding / Balance), Kimi (Balance / For Coding), MiniMax (Token / Coding), StepFun (Balance / Step Plan), Xiaomi MiMo (Balance / Token Plan), OpenRouter.
 - **Demo mode** — `--demo` flag for testing without an API key, with a developer tools panel.
 - **Desktop widget** — Windows uses the Rust 2.x `dsmon2-widget` (see the version note above); Rainmeter is no longer maintained.
 - **Community ports** — Py-Mac (Keychain-secured, WebView settings UI).
@@ -77,7 +79,7 @@ For a Rust build (Windows / Linux), use **Rust 2.x**: <https://github.com/wenyin
 
 ### Desktop Widget (Windows)
 
-The Python build serves the widget contract on `127.0.0.1:18964` (version 3). The Windows desktop widget is a separate program: download `deepseek-balance-monitor-widget-2.4.1-windows-x64.msi` (or the `arm64` package) from <https://github.com/wenyinos/DeepSeekBalanceMonitor/releases/latest>, install it and start `dsmon2-widget`; it reads this build directly.
+The Python build serves the widget contract on `127.0.0.1:18964` (version 3). The Windows desktop widget is a separate program: download `deepseek-balance-monitor-widget-2.5.1-windows-x64.msi` (or the `arm64` package) from <https://github.com/wenyinos/DeepSeekBalanceMonitor/releases/latest>, install it and start `dsmon2-widget`; it reads this build directly (card order can be drag-reordered on the Manage page).
 
 **Compatibility:** only the 2.4.0 widget (and later) speaks contract v3. The older Rust widget (2.3 and earlier) speaks v2 and refuses a v3 payload, so it cannot be paired with this Python build.
 

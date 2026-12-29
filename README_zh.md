@@ -22,22 +22,26 @@
 
 ## 当前版本亮点
 
-- OpenCode Go 精确额度（Python v2.4.1）：优先读取 Console 的 Go 状态接口（`/console/api/go/status`）的 `usedMicroCents` / `limitMicroCents`，5 小时、每周、每月百分比保留小数；接口不可用时回退公开接口的整数，不再对 OpenCode Go 做本地推算。
-- 华为云码道 CodeArts（Python v2.4.1）：填写 AK/SK（冒号分隔），本机用 `SDK-HMAC-SHA256` 签名直连统计接口，订阅页显示总积分、基础包、按需包与赠送包；总积分参与套餐低额告警。
+- **Python v2.5.1（同步 Rust 2.x v2.4.2–v2.5.1）**：
+  - **10 家族 23 平台**：新增 Xiaomi MiMo（按量余额 / Token Plan）、Kimi For Coding（CN / Global）、StepFun Step Plan（CN / Global）、GLM 按量余额（CN / Global），并按 `cc-switch` 修复 DeepSeek、GLM Coding、MiniMax、Command Code（4 步 `/alpha` 查询）、OpenCode Go（`/inference/go/v1/usage` 回退）、OpenRouter（403 回退 `/key`）与 CodeArts（补充 `used`/`cap`）。
+  - **桌面小工具卡片拖动排序**：账户管理页新增「桌面小工具卡片顺序」面板，支持拖拽把手与上下微调按钮跨余额/订阅混排，通过 `widget_order` 实时同步到 18964 载荷；服务端新增 `HEATMAP_DAYS = 36`、`window_monthly_code`、回环 `Host` 校验、8 KiB 请求限制、`/check` 5s 冷却与缓存。
+  - **主窗口 UI 升级**：订阅页改为双列紧凑合一卡片（**单数落单卡片固定占左半栏**），内置 `Canvas` 按套餐周期柱状图与独立月度到期日（`billing_day`），自适应倒计时不截字；新增 `Pillow` 小图标、3 步配置引导卡、官方控制台直达外链与重复密钥内联报错；总览页升级为汇总刷新栏 + 双列多窗口进度条。
+  - **可靠性与安全**：HTTP 局部 opener + `clean_header_token` + 1 MiB/4 MiB 响应限制 + `tp-` 脱敏；配置原子写、日志 2 MiB 轮转、备份原子化与恢复校验；`package_history` 向后兼容补 4 列（`user_version=2`）、120s 写入去重、`total` 口径与币种隔离。
+- **Python v2.4.1**：OpenCode Go 优先读取 Console 精确微美分接口；华为云码道 CodeArts 支持本地 `SDK-HMAC-SHA256` 签名直连积分统计。
+
+<details>
+<summary>展开更早版本特性（v2.4.0 及之前）</summary>
+
 - 账户化可用性（Python v2.4.0）：新增「概览」与「订阅」页；每个账户可设独立告警线、月预算与告警开关；安静时段内所有通知静默；密钥可在保存前测试，并拒绝重复使用；失败账户按指数退避重试，连续 3 次失败提醒一次；设置页支持一键备份与下次启动恢复。
 - 小工具契约升级到 v3：`platforms[]` 带 `account_id`、`account_name` 与每账户自己的 `today_spend`，并可在账户设置里隐藏某个账户。Rust 2.x 的 `dsmon2-widget` 可直接连接本版。
 - DeepSeek 服务状态改为双源解析：官方状态页 `status.deepseek.com` 优先，失败回退 FlashDuty 后端主机；并修正了「异常状态永不报告」的问题（旧源实为 FlashDuty 自家状态页）。
 - 余额与统计口径（Python v2.4.0）：负的分量按 0 处理、总额由钳后分量重算（赠送余额不再被负充值抵消）；消耗速率与预计可用改读总额列，预计可用基数按 0 钳制。
 - 加固与性能（Python v2.4.0）：本地状态接口不再向浏览器开放；重复启动被拒；配置文件无法解析时先备份为 `config.json.corrupt`；导出路径展开 `~`/`%VAR%`；额度百分比钳制到 0–100；首次打开主界面不再卡顿。
 - 自定义图标样式：5 套预置配色、自定义 hex 颜色和图标描边开关。
-- 历史记录页：分页余额记录、交互式趋势图和消耗速率分析。
-- CSV 导出支持配置保存路径。
-- 余额通知和历史页显示忙时消耗速率（过滤闲时/平直段）与预计可用时间。
-- 支持 HTTP 代理。
-- 余额详情通知使用 emoji 前缀和相对上次查询时间。
-- Demo 模式无需真实 Key 即可测试：Py-Win/Py-Mac 提供开发者面板。
-- API Key 加密存储：Py-Win 使用 Fernet + SQLite，Py-Mac 使用 Keychain。
-- OpenCode Go / CodeArts / Command Code / GLM / MiniMax 额度：在「管理」页添加对应平台后，看板与订阅页展示各自窗口的用量。
+- 历史记录页：分页余额记录、交互式趋势图和消耗速率分析；CSV 导出支持配置保存路径。
+- 支持 HTTP 代理、Demo 模式（`--demo`）、API Key 加密存储（Py-Win: Fernet + SQLite，Py-Mac: Keychain）。
+
+</details>
 
 ## 功能
 
@@ -46,7 +50,7 @@
 - **余额详情** — 左键单击图标查看余额（emoji 前缀）、消耗速率、API 服务状态和相对时间
 - **历史记录页** — 分页表格展示所有余额记录，附带折线图和消耗分析，支持 CSV 导出
 - **设置** — API Key（Fernet + SQLite加密存储）、查询间隔、预警阈值、提醒模式、图标主题、代理等
-- **OpenCode Go / CodeArts / Command Code / GLM / MiniMax 额度** — 在「管理」页添加对应平台后，看板与订阅页展示各自窗口的用量，凭据加密存储
+- **10 家族 23 平台支持** — DeepSeek、OpenCode Go、Command Code、Huawei CodeArts、GLM（Coding / Balance）、Kimi（Balance / For Coding）、MiniMax（Token / Coding）、StepFun（Balance / Step Plan）、Xiaomi MiMo（Balance / Token Plan）、OpenRouter
 - **Demo 模式** — `--demo` 免 Key 体验，开发者面板可调参数
 - **桌面小工具** — Windows 使用 Rust 2.x 的 `dsmon2-widget`（见上方版本说明）；Rainmeter 已停止维护
 - **社区移植** — Py-Mac（Keychain 加密，WebView 设置界面）
@@ -77,7 +81,7 @@
 
 ### 桌面小工具（Windows）
 
-Python 版在 `127.0.0.1:18964` 提供小工具契约 v3。Windows 桌面小工具是独立程序：到 <https://github.com/wenyinos/DeepSeekBalanceMonitor/releases/latest> 下载 `deepseek-balance-monitor-widget-2.4.1-windows-x64.msi`（ARM64 选 `arm64` 包），安装后启动 `dsmon2-widget`，它会直接读取本版数据。
+Python 版在 `127.0.0.1:18964` 提供小工具契约 v3。Windows 桌面小工具是独立程序：到 <https://github.com/wenyinos/DeepSeekBalanceMonitor/releases/latest> 下载 `deepseek-balance-monitor-widget-2.5.1-windows-x64.msi`（ARM64 选 `arm64` 包），安装后启动 `dsmon2-widget`，它会直接读取本版数据（卡片顺序可在主窗口「账户与管理」页拖动调整）。
 
 **兼容性：** 只有 2.4.0 及以上的小工具支持契约 v3；2.3 及以前的 Rust 旧版只认 v2，会拒绝 v3 载荷，不能与本 Python 版搭配。
 

@@ -2,6 +2,30 @@
 
 All notable changes to DeepSeek Balance Monitor are documented here.
 
+## Python v2.5.1 (2026-12-29)
+
+Ports all Python-side improvements from Rust 2.x `v2.4.2` through `v2.5.1` (`rust-windows/`, `rust-linux/` and Rainmeter remain retired).
+
+### Added
+
+- **New platform families (10 families, 23 selectable entries)**:
+  - **Xiaomi MiMo**: pay-as-you-go balance (`mimo`, `sk-` key, `total_available - frozen_balance`) and Token Plan (`mimo_token_plan`, `tp-` key, `quota` credit pool and UTC `period.end_at`).
+  - **Kimi For Coding**: `kimi_coding_cn` / `kimi_coding_global` (legacy counter windows first, `usages.*_ratio` filling `monthly` and `monthly_code`).
+  - **StepFun Step Plan**: `stepfun_plan_cn` / `stepfun_plan_global` (supports both `coding` and `token` plan families).
+  - **GLM Balance**: `glm_payg_cn` / `glm_payg_global` (prefers `availableBalance`).
+  - `command_code_goat` is retained as a hidden compatibility alias routing to the 4-step query.
+- **Desktop widget card drag-reorder**: the Manage page adds a "Desktop widget card order" panel supporting drag-handle reordering and up/down arrow buttons across balance and subscription cards, persisted in `widget_order` and served over 18964.
+- **Billing-cycle charts and manual reset day (`billing_day`)**: every plan account supports a per-account monthly reset day (1–31, blank = infer from API); the Subscriptions page now renders compact unified 2-column cards (odd trailing card stays in the left column) with an embedded `Canvas` bar chart toggling between current cycle and all cycles.
+- **Iconized main window and quick-setup guide**: adds `src/ui/icons.py` (Pillow-rendered icons to avoid missing-glyph boxes), a 3-step setup guide when no accounts exist, direct official console links, and a 2-column Overview page with summary refresh bar and multi-window mini progress bars.
+
+### Fixed & Hardened
+
+- **All platform clients aligned with `cc-switch`**: DeepSeek drops empty zero-balance wallets when another currency is funded; GLM Coding classifies windows by `unit` and sends bare key first with `Bearer` retry on 401; MiniMax handles `current_weekly_status == 3/2`, skips media models, prefers `api.` for Coding Plan, and returns unknown on unreadable status pages; Command Code upgrades to the 4-step `/alpha` flow; OpenCode Go falls back to `/inference/go/v1/usage` then `/zen/go/v1/usage` and drops placeholder resets at 0%; OpenRouter falls back to `/api/v1/key` on 403; CodeArts reports `used`/`cap`.
+- **HTTP hardening**: `src/platforms/_http.py` adds `clean_header_token`, 1 MiB / 4 MiB body caps, `sanitize_message` (including `tp-` tokens), `json_f64`, `parse_reset_seconds`, and request-local openers.
+- **Storage, config & backup hardening**: atomic temp-file + `fsync` + `os.replace` config saves (with retries); 2 MiB log rotation with newline escaping and redaction; atomic temp-dir backups and restore validation blocking active-dir or invalid keyfiles; backwards-compatible `package_history` columns (`monthly_code_percent`, `monthly_code_reset`, `primary_used`, `primary_cap`) with `PRAGMA user_version=2` (negative-bucket normalization preserved); 120 s write deduplication; `total`-based currency-isolated daily spend; `primary_window` auto-fallback for package daily usage; inline duplicate-key validation in the account dialog.
+- **18964 widget server hardening**: provider version `2.5.1`, `HEATMAP_DAYS = 36`, `window_monthly_code`, `widget_order` ordering, compatibility top-level `today_spend` picking the first account with spend, loopback-only `Host` check (403), 8 KiB request limit, 5 s `/check` cooldown, and revision-keyed payload cache.
+- **Subscriptions polish**: hides unreturned windows uniformly; auto-sizes countdown labels so long countdowns never clip; formats USD pools as `$x.xx` and credit pools as integers.
+
 ## Python v2.4.1 (2026-12-11)
 
 ### Added
