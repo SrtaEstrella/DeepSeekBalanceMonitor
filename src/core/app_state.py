@@ -261,12 +261,12 @@ class AppState:
             return True
 
     def account_alerts(self) -> list:
-        """Messages for the accounts other than the preferred one.
+        """Messages for the per-account alert lines and the monthly budgets.
 
-        The preferred account keeps the existing global-line judgement; an
-        account of its own speaks only when it carries an `alert_threshold`
-        (balance amount or remaining percent) or a `monthly_budget`. Returns
-        `(title, message)` pairs, already translated.
+        The preferred account keeps the existing global-line judgement, so its
+        own `alert_threshold` is not judged here; a `monthly_budget`, however,
+        is per account and is judged for every payg account, the preferred one
+        included. Returns `(title, message)` pairs, already translated.
         """
         from datetime import datetime
         from src.core.storage import get_month_spend
@@ -280,7 +280,7 @@ class AppState:
         messages = []
         for api in apis:
             aid = api.get("id") or ""
-            if not aid or aid == preferred_id:
+            if not aid:
                 continue
             if not api.get("alert_enabled", True):
                 continue
@@ -292,12 +292,14 @@ class AppState:
                 line = float(api.get("alert_threshold") or 0.0)
             except (TypeError, ValueError):
                 line = 0.0
-            if line > 0 and mode != "never":
+            # The preferred account's line is the global one, not its own
+            # `alert_threshold`; the monthly budget below applies to it too.
+            if aid != preferred_id and line > 0 and mode != "never":
                 low = False
                 title = body = ""
                 if kind == "package":
                     pkg = data.get("package_data") or {}
-                    mp = pkg.get("total") or pkg.get("monthly") or pkg.get("weekly") or pkg.get("5h") or pkg.get("rolling")
+                    mp = pkg.get("total") or pkg.get("monthly") or pkg.get("monthly_code") or pkg.get("weekly") or pkg.get("5h") or pkg.get("rolling")
                     if mp:
                         remaining = mp.get("percent_remaining", 100 - mp.get("usage_percent", 0))
                         if remaining < line:

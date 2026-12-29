@@ -107,6 +107,8 @@ def _ensure_package_schema(conn: sqlite3.Connection) -> None:
 def _connect():
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(DB_FILE))
+    # WAL keeps the readers (the widget server, the history window, the macOS
+    # app) off the writer's lock. Python's sqlite3 defaults to a 5 s timeout.
     conn.execute("PRAGMA journal_mode=WAL")
     ver = conn.execute("PRAGMA user_version").fetchone()[0]
     if ver < SCHEMA_VERSION:

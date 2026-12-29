@@ -4,7 +4,7 @@
 
 ## 维护范围
 
-本仓库（`legacy` 分支）只维护 Python 版。原 Rust 1.x 的 Windows/Linux 实现（`rust-windows/`、`rust-linux/`）与 Rainmeter / Plasma 6 小组件**已停止维护**，不再同步修改；需要 Rust 版本请使用 **Rust 2.x**：<https://github.com/wenyinos/DeepSeekBalanceMonitor/releases/latest>。
+本仓库（`legacy` 分支）只维护 Python 版。原 Rust 1.x 的 Windows/Linux 实现（`rust-windows/`、`rust-linux/`）与 Plasma 6 小组件**已停止维护**，不再同步修改；需要 Rust 版本请使用 **Rust 2.x**：<https://github.com/wenyinos/DeepSeekBalanceMonitor/releases/latest>。
 
 - `src/` 是 Python 运行时，`main.py` 仅入口，勿改动
 - 桌面小工具使用 Rust 2.x 的 `dsmon2-widget`，通过 18964 契约读取本版数据；本仓库只维护服务端载荷
@@ -22,8 +22,8 @@
 - `get_consumption_rate()` 返回 `hourly_rate`（忙时小时速率），非旧版 `daily_rate`
 - Python 版 tkinter + pystray 双事件循环，改动时避免死锁
 - **桌面小工具（dsmon2-widget，Rust 2.x）从本地接口 18964 读数据**：载荷契约见 `docs/INTERFACES.md` §1，
-  实现见 `src/integrations/widget_server.py`（常开、无开关，绑定失败只记日志）。Rainmeter 17654 接口
-  已停止维护，只保留代码不再开发。**改动统计口径或载荷字段时，同步 `docs/INTERFACES.md` 并评估小工具展示**
+  实现见 `src/integrations/widget_server.py`（常开、无开关，绑定失败只记日志）。
+  **改动统计口径或载荷字段时，同步 `docs/INTERFACES.md` 并评估小工具展示**
 
 ## 发布触发
 

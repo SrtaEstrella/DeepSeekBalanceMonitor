@@ -453,21 +453,22 @@ class ApiManagementFrame(ttk.Frame):
             api = next((a for a in cfg.get("apis", []) if a["id"] == api_id), None)
             if not api:
                 return
-
+        # Toplevel form — one grid, sized from its own content at the end
+        # (instead of a fixed box that clipped at high DPI).
         top = tk.Toplevel(self.winfo_toplevel())
         top.title(T("edit_api", lang) if is_edit else T("add_api", lang))
-        top.geometry("470x690")
         top.transient(self.winfo_toplevel())
         top.grab_set()
         top.resizable(False, False)
-        top.update_idletasks()
-        sw, sh = top.winfo_screenwidth(), top.winfo_screenheight()
-        top.geometry(f"+{(sw - 470)//2}+{(sh - 690)//2}")
+
+        form = ttk.Frame(top)
+        form.pack(fill="both", expand=True, padx=14, pady=(10, 0))
+        form.columnconfigure(0, weight=1)
 
         # Platform picker (excludes hidden compatibility aliases on add)
-        ttk.Label(top, text=T("platform_label", lang)).pack(anchor="w", padx=12, pady=(12, 0))
-        plat_row = ttk.Frame(top)
-        plat_row.pack(fill="x", padx=12, pady=(0, 8))
+        ttk.Label(form, text=T("platform_label", lang)).grid(row=0, column=0, sticky="w")
+        plat_row = ttk.Frame(form)
+        plat_row.grid(row=1, column=0, sticky="ew", pady=(2, 0))
         all_plat = get_all_platforms() if is_edit else get_selectable_platforms()
         plat_display = [p.display_name for p in all_plat]
         plat_map = {p.display_name: p.key for p in all_plat}
@@ -493,8 +494,8 @@ class ApiManagementFrame(ttk.Frame):
             compound="left" if ico_ext else "none", command=_open_selected_console,
         ).pack(side="left", padx=(8, 0))
 
-        # Name
-        ttk.Label(top, text=T("api_name_label", lang)).pack(anchor="w", padx=12)
+        # Name — directly filled with default "平台-序号", editable
+        ttk.Label(form, text=T("api_name_label", lang)).grid(row=2, column=0, sticky="w", pady=(10, 0))
         def _default_name_for(plat):
             from src.core.config import _get_next_api_name, load_config as _lc
             try:
@@ -503,9 +504,10 @@ class ApiManagementFrame(ttk.Frame):
                 pmeta = get_platform(plat)
                 return f"{pmeta.display_name if pmeta else plat}-1"
         init_plat = plat_map.get(plat_combo_var.get(), "deepseek")
-        name_var = tk.StringVar(value=api.get("name", "") if is_edit else _default_name_for(init_plat))
-        name_entry = ttk.Entry(top, textvariable=name_var, width=40)
-        name_entry.pack(anchor="w", padx=12, pady=(0, 8))
+        init_name = api.get("name", "") if is_edit else _default_name_for(init_plat)
+        name_var = tk.StringVar(value=init_name)
+        name_entry = ttk.Entry(form, textvariable=name_var)
+        name_entry.grid(row=3, column=0, sticky="ew", pady=(2, 0))
         _name_touched = {"v": is_edit, "updating": False}
         def _on_name_write(*_a):
             if not _name_touched.get("updating"):
@@ -522,12 +524,14 @@ class ApiManagementFrame(ttk.Frame):
                 _name_touched["updating"] = False
         plat_combo_var.trace_add("write", _on_plat_change)
 
-        # Credentials area + inline duplicate-key error label
-        cred_frame = ttk.Frame(top)
-        cred_frame.pack(fill="both", expand=True, padx=12, pady=(0, 6))
+        # Credentials area + inline duplicate-key / validation error label
+        cred_frame = ttk.Frame(form)
+        cred_frame.grid(row=4, column=0, sticky="ew", pady=(10, 0))
+        cred_frame.columnconfigure(0, weight=1)
+
         key_hint = T("key_stored_hint", lang)
         cred_var = tk.StringVar(value="")
-        cred_entry = ttk.Entry(cred_frame, textvariable=cred_var, show="•", width=40)
+        cred_entry = ttk.Entry(cred_frame, textvariable=cred_var, show="•")
         cred_entry_state = {"placeholder_active": is_edit}
         if is_edit:
             cred_var.set(key_hint)
@@ -547,18 +551,22 @@ class ApiManagementFrame(ttk.Frame):
 
         cred_show = tk.BooleanVar(value=False)
         cred_show.trace_add("write", lambda *_a: cred_entry.configure(show="" if cred_show.get() else "•"))
+        cred_check = ttk.Checkbutton(cred_frame, text=T("show_key", lang), variable=cred_show)
         cred_label = ttk.Label(cred_frame, text=T("api_key_label", lang))
-        cred_label.pack(anchor="w")
-        cred_entry.pack(anchor="w", pady=(0, 2))
         inline_err = tk.StringVar(value="")
-        inline_err_label = tk.Label(cred_frame, textvariable=inline_err, fg="#b3261e",
-                                    anchor="w", font=("Segoe UI", 8))
-        inline_err_label.pack(fill="x")
-        ttk.Checkbutton(cred_frame, text=T("show_key", lang), variable=cred_show).pack(anchor="w")
+        inline_err_label = tk.Label(
+            cred_frame, textvariable=inline_err, fg="#b3261e",
+            anchor="w", justify="left", font=("Segoe UI", 8), wraplength=430,
+        )
+        cred_label.grid(row=0, column=0, sticky="w")
+        cred_entry.grid(row=1, column=0, sticky="ew", pady=(2, 0))
+        inline_err_label.grid(row=2, column=0, sticky="ew")
+        cred_check.grid(row=3, column=0, sticky="w", pady=(2, 0))
         codearts_hint = ttk.Label(cred_frame, text=T("codearts_credentials_hint", lang),
-                                  foreground="#888", font=("Segoe UI", 8))
+                                  foreground="#888", font=("Segoe UI", 8), justify="left", wraplength=430)
 
         def _clean_key(raw):
+            """Return None if raw is the hint text or empty."""
             if not raw or raw.strip() == key_hint:
                 return None
             return raw.strip()
@@ -585,7 +593,7 @@ class ApiManagementFrame(ttk.Frame):
 
         cred_var.trace_add("write", _check_inline_dup)
 
-        # Billing period + manual monthly reset day (package mode only)
+        # Billing period (localized display) + manual monthly reset day (package mode only)
         BILLING_LABELS = {
             "5h": "5小时滚动", "weekly": "每周", "monthly": "每月", "monthly_code": "月编程",
             "total": "总积分", "basic": "基础包", "on_demand": "按需包", "bonus": "赠送包",
@@ -595,70 +603,144 @@ class ApiManagementFrame(ttk.Frame):
             "total": "Total credits", "basic": "Basic", "on_demand": "On-demand", "bonus": "Bonus",
         }
         billing_period_var = tk.StringVar(value="monthly" if not is_edit else (api.get("billing_period", "monthly") if api else "monthly"))
+        billing_view_var = tk.StringVar()   # what the combo shows; billing_period_var keeps the raw key
         billing_day_var = tk.StringVar(value="" if not is_edit or not api.get("billing_day") else str(api["billing_day"]))
         billing_frame = ttk.Frame(cred_frame)
         self._billing_frame = billing_frame
         billing_label = ttk.Label(billing_frame, text=T("billing_period_label", lang))
         self._billing_label = billing_label
-        billing_combo = ttk.Combobox(billing_frame, textvariable=billing_period_var, state="readonly", width=14)
+        billing_combo = ttk.Combobox(billing_frame, textvariable=billing_view_var, state="readonly", width=16)
         self._billing_combo = billing_combo
-        billing_hint = ttk.Label(billing_frame, text=T("billing_period_hint", lang), foreground="#888", font=("Segoe UI", 8))
+        billing_hint = ttk.Label(billing_frame, text=T("billing_period_hint", lang), foreground="#888",
+                                 font=("Segoe UI", 8), justify="left", wraplength=430)
         self._billing_hint = billing_hint
         bday_row = ttk.Frame(billing_frame)
         ttk.Label(bday_row, text=T("billing_day_label", lang)).pack(side="left")
         ttk.Entry(bday_row, textvariable=billing_day_var, width=6).pack(side="left", padx=(6, 6))
-        ttk.Label(bday_row, text=T("billing_day_hint", lang), foreground="#888", font=("Segoe UI", 8)).pack(side="left")
+        bday_hint = ttk.Label(bday_row, text=T("billing_day_hint", lang), foreground="#888",
+                              font=("Segoe UI", 8), justify="left")
+        bday_hint.pack(side="left")
+        billing_label.grid(row=0, column=0, sticky="w")
+        billing_combo.grid(row=1, column=0, sticky="w", pady=(2, 0))
+        billing_hint.grid(row=2, column=0, sticky="w", pady=(2, 0))
+        bday_row.grid(row=3, column=0, sticky="ew", pady=(4, 0))
+
+        def _wrap_cred_hints(e):
+            # A fixed wrap length breaks long hints at the nearest space, which
+            # is the wrong place once the dialog is wider: follow the frame.
+            wrap = max(200, e.width - 4)
+            inline_err_label.configure(wraplength=wrap)
+            codearts_hint.configure(wraplength=wrap)
+            billing_hint.configure(wraplength=wrap)
+
+        cred_frame.bind("<Configure>", _wrap_cred_hints)
+
+        def _billing_names():
+            table = BILLING_LABELS if lang == "zh" else BILLING_LABELS_EN
+            return {k: table.get(k, k) for k in BILLING_COL_MAP}
 
         def _refresh_billing(*_a):
             plat = plat_map.get(plat_combo_var.get(), all_plat[0].key)
             pmeta = get_platform(plat)
             cred_label.configure(text=T("codearts_credentials_label" if plat == "codearts" else "api_key_label", lang))
             if plat == "codearts":
-                codearts_hint.pack(anchor="w", pady=(2, 0))
+                codearts_hint.grid(row=4, column=0, sticky="w", pady=(2, 0))
             else:
-                codearts_hint.pack_forget()
+                codearts_hint.grid_remove()
             if pmeta and pmeta.supports_package and not pmeta.supports_payg:
-                billing_frame.pack(fill="x", pady=(8, 0))
-                billing_label.pack(anchor="w")
-                billing_combo.pack(anchor="w", pady=(0, 2))
-                billing_hint.pack(anchor="w", pady=(0, 4))
-                bday_row.pack(fill="x", pady=(2, 0))
-                pw = [w for w in pmeta.package_windows if w in BILLING_COL_MAP]
-                opts = {k: BILLING_LABELS.get(k, k) if lang == "zh" else BILLING_LABELS_EN.get(k, k) for k in pw}
-                billing_combo["values"] = list(opts.keys())
-                if billing_period_var.get() not in opts:
+                billing_frame.grid(row=5, column=0, sticky="ew", pady=(8, 2))
+                names = _billing_names()
+                pw = [w for w in pmeta.package_windows if w in names]
+                billing_combo["values"] = [names[k] for k in pw]
+                if billing_period_var.get() not in pw:
                     billing_period_var.set(default_billing_period_for(pmeta))
+                billing_view_var.set(names.get(billing_period_var.get(), billing_period_var.get()))
             else:
-                billing_frame.pack_forget()
+                billing_frame.grid_remove()
                 billing_period_var.set("")
+                billing_view_var.set("")
+
+        def _on_billing_pick(_e=None):
+            names = _billing_names()
+            chosen = billing_view_var.get()
+            for key, label in names.items():
+                if label == chosen:
+                    billing_period_var.set(key)
+                    break
+
+        billing_combo.bind("<<ComboboxSelected>>", _on_billing_pick)
         plat_combo_var.trace_add("write", _refresh_billing)
         _refresh_billing()
 
-        # Account-level alert/budget/widget controls
-        acct_frame = ttk.Frame(top)
-        acct_frame.pack(fill="x", padx=12, pady=(8, 0))
-        ttk.Label(acct_frame, text=T("alert_threshold_label", lang)).grid(row=0, column=0, sticky="w")
+        # Account-level settings (Rust v2.4 / upstream v2.4.2): custom alert
+        # line switch, monthly budget (payg only), and alert / widget switches.
+        acct_frame = ttk.Frame(form)
+        acct_frame.grid(row=5, column=0, sticky="ew", pady=(10, 0))
+        acct_frame.columnconfigure(1, weight=1, uniform="acct")
+        acct_frame.columnconfigure(3, weight=1, uniform="acct")
+        try:
+            _has_line = bool(is_edit and float(api.get("alert_threshold") or 0) > 0)
+        except (TypeError, ValueError):
+            _has_line = False
+        alert_custom_var = tk.BooleanVar(value=_has_line)
+        ttk.Checkbutton(acct_frame, text=T("custom_alert_label", lang),
+                        variable=alert_custom_var).grid(row=0, column=0, sticky="w")
         alert_var = tk.StringVar(value=str(api.get("alert_threshold", 0) if is_edit else 0))
-        ttk.Entry(acct_frame, textvariable=alert_var, width=10).grid(row=0, column=1, sticky="w", padx=(6, 0))
-        ttk.Label(acct_frame, text=T("monthly_budget_label", lang)).grid(row=0, column=2, sticky="w", padx=(14, 0))
+        alert_entry = ttk.Entry(acct_frame, textvariable=alert_var, width=8)
+        alert_entry.grid(row=0, column=1, sticky="ew", padx=(6, 12))
+
+        def _sync_alert_entry(*_a):
+            # Off (the default) = no account line; the number is ignored and
+            # the field greys out instead of carrying a magic 0.
+            alert_entry.configure(state="normal" if alert_custom_var.get() else "disabled")
+
+        alert_custom_var.trace_add("write", _sync_alert_entry)
+        _sync_alert_entry()
+
+        budget_label = ttk.Label(acct_frame, text=T("monthly_budget_label", lang))
+        budget_label.grid(row=0, column=2, sticky="w")
         budget_var = tk.StringVar(value=str(api.get("monthly_budget", 0) if is_edit else 0))
-        ttk.Entry(acct_frame, textvariable=budget_var, width=10).grid(row=0, column=3, sticky="w", padx=(6, 0))
+        budget_entry = ttk.Entry(acct_frame, textvariable=budget_var, width=8)
+        budget_entry.grid(row=0, column=3, sticky="ew", padx=(6, 0))
+
+        def _sync_budget_field(*_a):
+            """A monthly budget only means something for a payg account: hide it
+            for a plan account and let the alert-line entry use the whole row."""
+            plat = plat_map.get(plat_combo_var.get(), all_plat[0].key)
+            pmeta = get_platform(plat)
+            kind = api.get("mode", "payg") if is_edit else (pmeta.default_mode if pmeta else "payg")
+            if kind == "payg":
+                budget_label.grid(row=0, column=2, sticky="w")
+                budget_entry.grid(row=0, column=3, sticky="ew", padx=(6, 0))
+                alert_entry.grid_configure(columnspan=1)
+            else:
+                budget_label.grid_remove()
+                budget_entry.grid_remove()
+                alert_entry.grid_configure(columnspan=3)
+
+        plat_combo_var.trace_add("write", _sync_budget_field)
+        _sync_budget_field()
+
         alert_enabled_var = tk.BooleanVar(value=bool(api.get("alert_enabled", True)) if is_edit else True)
         ttk.Checkbutton(acct_frame, text=T("alert_enabled_label", lang),
-                        variable=alert_enabled_var).grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
+                        variable=alert_enabled_var).grid(row=1, column=0, columnspan=2, sticky="w", pady=(8, 0))
         widget_var = tk.BooleanVar(value=bool(api.get("show_in_widget", True)) if is_edit else True)
         ttk.Checkbutton(acct_frame, text=T("show_in_widget_label", lang),
-                        variable=widget_var).grid(row=1, column=2, columnspan=2, sticky="w", pady=(6, 0))
-        ttk.Label(acct_frame, text=T("alert_threshold_hint", lang),
-                  foreground="#888", font=("Segoe UI", 8)).grid(row=2, column=0, columnspan=4, sticky="w", pady=(2, 0))
+                        variable=widget_var).grid(row=1, column=2, columnspan=2, sticky="w", padx=(6, 0), pady=(8, 0))
+        acct_hint = ttk.Label(acct_frame, text=T("alert_threshold_hint", lang),
+                              foreground="#888", font=("Segoe UI", 8), justify="left", wraplength=430)
+        acct_hint.grid(row=2, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        acct_frame.bind("<Configure>", lambda e: acct_hint.configure(wraplength=max(200, e.width - 4)))
 
         # Action bar
         btn_frame = ttk.Frame(top)
-        btn_frame.pack(fill="x", side="bottom", padx=12, pady=12)
+        btn_frame.pack(fill="x", side="bottom", padx=14, pady=(8, 12))
+        btn_frame.columnconfigure(1, weight=1)
         test_status = tk.StringVar(value="")
         test_btn = ttk.Button(btn_frame, text=T("key_test_btn", lang))
-        test_btn.pack(side="left")
-        ttk.Label(btn_frame, textvariable=test_status, foreground="#666").pack(side="left", padx=(6, 0))
+        test_btn.grid(row=0, column=0, sticky="w")
+        test_status_lbl = ttk.Label(btn_frame, textvariable=test_status, foreground="#666", justify="left")
+        test_status_lbl.grid(row=0, column=1, sticky="w", padx=(8, 8))
 
         def _test():
             plat = plat_map.get(plat_combo_var.get(), all_plat[0].key)
@@ -702,17 +784,26 @@ class ApiManagementFrame(ttk.Frame):
 
         def _save():
             plat = plat_map.get(plat_combo_var.get(), all_plat[0].key)
+            pmeta = get_platform(plat)
+            kind = api.get("mode", "payg") if is_edit else (pmeta.default_mode if pmeta else "payg")
             name = name_var.get().strip()
             try:
-                alert_threshold = max(0.0, float(alert_var.get() or 0))
-                monthly_budget = max(0.0, float(budget_var.get() or 0))
+                alert_threshold = float(alert_var.get() or 0) if alert_custom_var.get() else 0.0
+                monthly_budget = max(0.0, float(budget_var.get() or 0)) if kind == "payg" else 0.0
             except ValueError:
                 inline_err.set(T("validate_number", lang))
+                return
+            if alert_custom_var.get() and alert_threshold <= 0:
+                messagebox.showwarning(
+                    T("warn_title", lang),
+                    T("alert_threshold_invalid", lang),
+                    parent=top,
+                )
                 return
 
             bd_raw = billing_day_var.get().strip()
             billing_day = None
-            if bd_raw:
+            if kind == "package" and bd_raw:
                 try:
                     parsed_bd = int(bd_raw)
                 except ValueError:
@@ -770,8 +861,29 @@ class ApiManagementFrame(ttk.Frame):
                 pass
             top.destroy()
 
-        ttk.Button(btn_frame, text=T("save", lang), command=_save).pack(side="right", padx=(5, 0))
-        ttk.Button(btn_frame, text=T("cancel", lang), command=top.destroy).pack(side="right")
+        ttk.Button(btn_frame, text=T("save", lang), command=_save).grid(row=0, column=3, sticky="e")
+        ttk.Button(btn_frame, text=T("cancel", lang), command=top.destroy).grid(row=0, column=2, sticky="e", padx=(0, 5))
         top.bind("<Return>", lambda _e: _save())
         top.bind("<Escape>", lambda _e: top.destroy())
-        (name_entry if is_edit else plat_combo).focus_set()
+
+        # Size from the content itself and centre, instead of a fixed box that
+        # clipped whatever did not fit the guessed height. Switching the
+        # platform or showing an inline error can change height, so re-fit.
+        def _fit_window(*_a):
+            top.update_idletasks()
+            floor = round(290 * top.winfo_fpixels("1i") / 96.0)
+            w = max(floor, top.winfo_reqwidth())
+            h = top.winfo_reqheight()
+            top.geometry(f"{w}x{h}")
+            top.update_idletasks()
+            sw, sh = top.winfo_screenwidth(), top.winfo_screenheight()
+            top.geometry(f"+{max(0, (sw - w) // 2)}+{max(0, (sh - h) // 2)}")
+
+        plat_combo_var.trace_add("write", lambda *_a: top.after_idle(_fit_window))
+        inline_err.trace_add("write", lambda *_a: top.after_idle(_fit_window))
+        _fit_window()
+        top.after_idle(_fit_window)
+        if is_edit:
+            name_entry.focus_set()
+        else:
+            plat_combo.focus_set()

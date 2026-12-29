@@ -195,12 +195,9 @@ class SettingsFrame(ttk.Frame):
         lang_combo.pack(side="left", padx=(6, 0))
         from src.core.app_state import get_auto_start_state, set_auto_start
         auto_var=tk.BooleanVar(value=self.app.config.get("auto_start",False) or get_auto_start_state())
-        rain_var=tk.BooleanVar(value=self.app.config.get("rainmeter_enabled", True))
-        # auto-start / rainmeter each on their own row
+        # auto-start on its own row
         ttk.Checkbutton(scroll_frame, text=T("auto_start_label", lang),
                         variable=auto_var).pack(anchor="w", pady=(0, 8))
-        ttk.Checkbutton(scroll_frame, text=T("rainmeter_label", lang),
-                        variable=rain_var).pack(anchor="w", pady=(0, 8))
 
         # retention — one line
         ret_row=ttk.Frame(scroll_frame); ret_row.pack(fill="x", pady=(0, 8))
@@ -331,7 +328,7 @@ class SettingsFrame(ttk.Frame):
             self._dirty = True
         for v in [interval_var, fetch_mode_var, threshold_var, alert_enabled_var, threshold_pkg_var,
                   daily_spend_yuan_var, daily_spend_pct_var, spend_alert_var,
-                  api_alert_var, peak_valley_var, rain_var, theme_var,
+                  api_alert_var, peak_valley_var, theme_var,
                   lang_var, auto_var, retention_var, proxy_enabled_var, proxy_var]:
             try:
                 v.trace_add("write", _mark_dirty)
@@ -397,7 +394,6 @@ class SettingsFrame(ttk.Frame):
             self.app.config["alert_mode"] = "once" if alert_enabled_var.get() else "never"
             self.app.config["api_alert_enabled"]=api_alert_var.get()
             self.app.config["peak_valley_alert_enabled"]=peak_valley_var.get()
-            self.app.config["rainmeter_enabled"]=rain_var.get()
             self.app.config["retention_days"]=retention
             self.app.config["quiet_hours_enabled"]=quiet_var.get()
             self.app.config["quiet_hours_start"]=quiet_start

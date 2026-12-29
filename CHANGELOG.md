@@ -4,7 +4,7 @@ All notable changes to DeepSeek Balance Monitor are documented here.
 
 ## Python v2.5.1 (2026-12-29)
 
-Ports all Python-side improvements from Rust 2.x `v2.4.2` through `v2.5.1` (`rust-windows/`, `rust-linux/` and Rainmeter remain retired).
+Syncs upstream Python `v2.4.2` and ports all Python-side improvements from Rust 2.x `v2.4.2` through `v2.5.1` (`rust-windows/`, `rust-linux/` and Rainmeter remain retired; the standalone Subscriptions tab is kept and upgraded for billing-cycle charts and per-account reset days).
 
 ### Added
 
@@ -20,11 +20,25 @@ Ports all Python-side improvements from Rust 2.x `v2.4.2` through `v2.5.1` (`rus
 
 ### Fixed & Hardened
 
+- **Merged upstream Python `v2.4.2`**: removes Rainmeter (`rainmeter-widget/`, 17654 server, packaging scripts & CI), adds the "Custom alert line" switch, applies monthly budget alerts to the preferred account too, hides monthly budget for plan accounts, sizes the API dialog from its content with localized billing-period labels and wrapped hints, darkens the default "fast" tray colour, and stops retrying failed tab builders in the background.
 - **All platform clients aligned with `cc-switch`**: DeepSeek drops empty zero-balance wallets when another currency is funded; GLM Coding classifies windows by `unit` and sends bare key first with `Bearer` retry on 401; MiniMax handles `current_weekly_status == 3/2`, skips media models, prefers `api.` for Coding Plan, and returns unknown on unreadable status pages; Command Code upgrades to the 4-step `/alpha` flow; OpenCode Go falls back to `/inference/go/v1/usage` then `/zen/go/v1/usage` and drops placeholder resets at 0%; OpenRouter falls back to `/api/v1/key` on 403; CodeArts reports `used`/`cap`.
 - **HTTP hardening**: `src/platforms/_http.py` adds `clean_header_token`, 1 MiB / 4 MiB body caps, `sanitize_message` (including `tp-` tokens), `json_f64`, `parse_reset_seconds`, and request-local openers.
 - **Storage, config & backup hardening**: atomic temp-file + `fsync` + `os.replace` config saves (with retries); 2 MiB log rotation with newline escaping and redaction; atomic temp-dir backups and restore validation blocking active-dir or invalid keyfiles; backwards-compatible `package_history` columns (`monthly_code_percent`, `monthly_code_reset`, `primary_used`, `primary_cap`) with `PRAGMA user_version=2` (negative-bucket normalization preserved); 120 s write deduplication; `total`-based currency-isolated daily spend; `primary_window` auto-fallback for package daily usage; inline duplicate-key validation in the account dialog.
 - **18964 widget server hardening**: provider version `2.5.1`, `HEATMAP_DAYS = 36`, `window_monthly_code`, `widget_order` ordering, compatibility top-level `today_spend` picking the first account with spend, loopback-only `Host` check (403), 8 KiB request limit, 5 s `/check` cooldown, and revision-keyed payload cache.
 - **Subscriptions polish**: hides unreturned windows uniformly; auto-sizes countdown labels so long countdowns never clip; formats USD pools as `$x.xx` and credit pools as integers.
+
+## Python v2.4.2 (2026-12-20)
+
+### Changed
+
+- **Rainmeter support removed.** The 17654 interface, its skins, build scripts and CI are gone; the desktop widget is only the Rust 2.x `dsmon2-widget`.
+- **Subscriptions folded into Overview.** The separate Subscriptions tab is gone; a plan account's quota windows and today's use now expand on its Overview card.
+- **Per-account alert line is now a "Custom alert line" switch** (off by default). When on, the account is judged by its own line; when off, no account line is set — no more "enter 0 for the global line".
+
+### Fixed
+
+- **Monthly budget**: the preferred account's budget now triggers the over-budget notification too.
+- UI details: the API edit/add dialog now sizes to its content (fixes right-edge clipping and a blank tail at high DPI), plan accounts no longer show the monthly-budget field, hint wording and wrapping were tidied, and the default "fast" tray colour is slightly darker.
 
 ## Python v2.4.1 (2026-12-11)
 

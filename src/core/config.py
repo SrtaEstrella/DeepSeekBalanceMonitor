@@ -53,7 +53,6 @@ DEFAULT_CONFIG = {
     "export_path": "",
     "http_proxy": "",
     "proxy_enabled": False,
-    "rainmeter_enabled": True,
     "auto_start": False,
     # Account-level overrides live on each entry of `apis`; these two lines
     # suppress notifications for a time window without touching the state of
@@ -95,7 +94,7 @@ _T = {
         "settings_title":   "设置",
         "api_key_label":    "API Key：",
         "codearts_credentials_label": "AK:SK（用冒号分隔）：",
-        "codearts_credentials_hint": "填写华为云 AK 与 SK，中间用冒号分隔；也可粘贴两行 AK/SK。",
+        "codearts_credentials_hint": "填写华为云 AK 与 SK，中间用冒号分隔；\n也可粘贴两行 AK/SK",
         "show_key":         "显示 API Key",
         "interval_label":   "查询间隔（分钟）：",
         "interval_hint":    "  （1 ~ 1440 分钟）",
@@ -165,7 +164,6 @@ _T = {
         "proxy_label":       "HTTP/HTTPS 代理：",
         "proxy_placeholder":  "代理地址",
         "proxy_hint":        "留空则不使用",
-        "rainmeter_label":   "启用 Rainmeter 接口",
         "retention_hint":    "（1 ~ 3650 天）",
         "unsaved_changes":   "有未保存的更改。确定要放弃吗？",
         "unsaved_confirm":   "设置已更改，是否保存？",
@@ -260,8 +258,8 @@ _T = {
         "subscriptions_hint": "每个套餐账户一张卡；数字来自最近一次查询",
         "subscriptions_empty": "还没有套餐账户",
         "subscriptions_today": "今日消耗 {value}",
-        "alert_threshold_label": "账户告警线",
-        "alert_threshold_hint": "0 = 使用全局告警线（按量填金额，套餐填剩余百分比）",
+        "custom_alert_label": "自定义告警线",
+        "alert_threshold_hint": "开启：按此账户的线判断（按量填金额，套餐填剩余%）\n关闭：不设账户线；首选账户仍按全局告警线",
         "monthly_budget_label": "月预算",
         "alert_enabled_label": "参与告警",
         "show_in_widget_label": "在桌面小工具显示",
@@ -271,6 +269,7 @@ _T = {
         "key_test_fail":     "失败：{error}",
         "key_duplicate":     "该密钥已被账户「{name}」使用",
         "validate_number":   "告警线与月预算需为数字。",
+        "alert_threshold_invalid": "自定义告警线需填写大于 0 的数字。",
         "quiet_hours_label": "安静时段",
         "quiet_hours_hint":  "（该时段内不发送任何通知）",
         "backup_now":        "立即备份",
@@ -351,7 +350,7 @@ _T = {
         "settings_title":   "Settings",
         "api_key_label":    "API Key:",
         "codearts_credentials_label": "AK:SK (colon-separated):",
-        "codearts_credentials_hint": "Enter the Huawei Cloud AK and SK separated by a colon, or paste the two lines.",
+        "codearts_credentials_hint": "Enter the Huawei Cloud AK and SK separated by a colon,\nor paste the two lines",
         "show_key":         "Show API key",
         "interval_label":   "Check interval (min):",
         "interval_hint":    "  (1 ~ 1440 min)",
@@ -421,7 +420,6 @@ _T = {
         "proxy_label":       "HTTP/HTTPS proxy:",
         "proxy_placeholder":  "Proxy address",
         "proxy_hint":        "Leave blank to disable",
-        "rainmeter_label":   "Enable Rainmeter interface",
         "retention_hint":    "(1 ~ 3650 days)",
         "unsaved_changes":   "Unsaved changes will be lost. Continue?",
         "unsaved_confirm":   "Settings changed. Save?",
@@ -516,8 +514,8 @@ _T = {
         "subscriptions_hint": "One card per plan account; figures come from the last check",
         "subscriptions_empty": "No plan accounts yet",
         "subscriptions_today": "Today {value}",
-        "alert_threshold_label": "Account line",
-        "alert_threshold_hint": "0 = use the global line (amount for PAYG, remaining % for plans)",
+        "custom_alert_label": "Custom alert line",
+        "alert_threshold_hint": "On: this account's own line (amount for PAYG, remaining % for plans)\nOff: no account line; the preferred account keeps the global line",
         "monthly_budget_label": "Monthly budget",
         "alert_enabled_label": "In alerts",
         "show_in_widget_label": "Show in the desktop widget",
@@ -527,6 +525,7 @@ _T = {
         "key_test_fail":     "Failed: {error}",
         "key_duplicate":     "This key is already used by \"{name}\"",
         "validate_number":   "The line and the budget must be numbers.",
+        "alert_threshold_invalid": "A custom alert line needs a number greater than 0.",
         "quiet_hours_label": "Quiet hours",
         "quiet_hours_hint":  "(no notifications inside this window)",
         "backup_now":        "Back up now",
@@ -589,7 +588,7 @@ def T(key: str, lang: str = "zh", **kwargs) -> str:
 
 
 def format_ago(last_check, lang: str, now=None) -> str:
-    """Humanized 'X ago' from a datetime. Shared by tray/history/rainmeter."""
+    """Humanized 'X ago' from a datetime. Shared by tray/history."""
     mins = int(((now or datetime.now()) - last_check).total_seconds() / 60)
     if mins < 1:
         return T("ago_just", lang)

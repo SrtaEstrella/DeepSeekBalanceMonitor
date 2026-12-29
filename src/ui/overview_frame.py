@@ -109,16 +109,16 @@ class OverviewFrame(ttk.Frame):
                         continue
                     used_pct = max(0.0, min(100.0, float(wdata.get("usage_percent", 0.0))))
                     pkg_bars.append((wkey, used_pct))
-                if main:
+                if entry.get("error"):
+                    risk = 3
+                    note = entry["error"]
+                elif main:
                     remaining = float(main.get("percent_remaining", 100 - main.get("usage_percent", 0)))
                     reading = f"{remaining:.1f}%"
                     line = self._line(api, "threshold_package_percent", aid == preferred_id)
                     if line > 0 and remaining < line:
                         risk = 2
                         note = T("overview_low", lang, line=f"{line:g}%")
-                elif entry.get("error"):
-                    risk = 3
-                    note = entry["error"]
                 else:
                     note = T("overview_no_data", lang)
             else:
@@ -218,11 +218,16 @@ class OverviewFrame(ttk.Frame):
         tk.Label(card, text=status_text, foreground=color if note else "#888",
                  anchor="w", font=("Segoe UI", 8)).pack(fill="x", pady=(3, 0))
 
-        for widget in (card, head, sub, *head.winfo_children(), *sub.winfo_children()):
-            try:
-                widget.bind("<Button-1>", lambda _e, aid=api_id: self._open(aid))
-            except Exception:
-                pass
+        # The whole card is the link to the account on the Manage page.
+        def _bind(widget):
+            widget.bind("<Button-1>", lambda _e, aid=api_id: self._open(aid))
+            for child in widget.winfo_children():
+                _bind(child)
+
+        try:
+            _bind(card)
+        except Exception:
+            pass
 
     def _open(self, api_id: str):
         mw = getattr(self.app, "_main_window", None)

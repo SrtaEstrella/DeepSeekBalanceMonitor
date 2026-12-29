@@ -344,8 +344,7 @@ BILLING_COL_MAP = {
 def billing_col(billing_period: str | None, default: str = "monthly_percent") -> str:
     return BILLING_COL_MAP.get(billing_period or "", default)
 
-
-# status indicator -> display emoji (shared by tray/history/rainmeter)
+# status indicator → display emoji (shared by tray/history)
 STATUS_ICON = {
     "none": "🟢", "minor": "🟡", "major": "🟠",
     "critical": "🔴", "maintenance": "🔵",

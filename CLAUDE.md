@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 跨平台 DeepSeek API 余额监控工具：托盘图标显示余额、余额不足告警、历史记录查看器、忙时消耗速率估算。**本仓库（`legacy` 分支）只维护 Python 版。**
 
-原 Rust 1.x 的 Windows/Linux 实现（`rust-windows/`、`rust-linux/`）与 Rainmeter / Plasma 6 小组件**已停止维护**；需要 Rust 版本请使用 **Rust 2.x**：<https://github.com/wenyinos/DeepSeekBalanceMonitor/releases/latest>。
+原 Rust 1.x 的 Windows/Linux 实现（`rust-windows/`、`rust-linux/`）与 Plasma 6 小组件**已停止维护**；需要 Rust 版本请使用 **Rust 2.x**：<https://github.com/wenyinos/DeepSeekBalanceMonitor/releases/latest>。
 
 ## 常用命令
 
@@ -43,7 +43,6 @@ cd src/mac && bash ../scripts/build_mac.sh   # macOS 应用
 - `src/settings_dialog.py` / `src/history_dialog.py`: 设置窗口 / 历史查看器
 - `src/storage.py`: SQLite、忙时切片消耗速率算法
 - `src/secure_settings.py`: Fernet + SQLite 加密存储 API Key
-- `src/rainmeter_server.py`: Rainmeter 本地 HTTP 接口（已停止维护）
 
 ### macOS 实现（两个设置界面并存）
 
@@ -55,7 +54,7 @@ cd src/mac && bash ../scripts/build_mac.sh   # macOS 应用
 ### 历史实现（已停止维护）
 
 - Rust 1.x：`rust-linux/`、`rust-windows/`，不再开发，也不再提供下载与构建支持。
-- Rainmeter（Windows）与 Plasma 6（Linux）小组件：不再维护。
+- Plasma 6（Linux）小组件：不再维护。
 - 需要 Rust 版本请使用 Rust 2.x：<https://github.com/wenyinos/DeepSeekBalanceMonitor/releases/latest>。
 
 ## 核心约定

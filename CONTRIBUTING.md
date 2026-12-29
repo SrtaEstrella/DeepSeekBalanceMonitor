@@ -1,14 +1,14 @@
 # Contributing
 
-> 本文档描述 v2.4.1 的 Python-Windows 运行时架构与各端约定，供贡献者快速建立基线。
+> 本文档描述 v2.4.2 的 Python-Windows 运行时架构与各端约定，供贡献者快速建立基线。
 > 权威细节（配置/密钥存储/多平台矩阵/忙时算法）见 `CLAUDE.md`；agent 高信号事实见 `AGENTS.md`。
-> 本仓库只维护 Python 版；原 Rust 1.x 与 Rainmeter / Plasma 6 小组件已停止维护。需要 Rust 版本请使用 **Rust 2.x**：<https://github.com/wenyinos/DeepSeekBalanceMonitor/releases/latest>。
+> 本仓库只维护 Python 版；原 Rust 1.x 与 Plasma 6 小组件已停止维护。需要 Rust 版本请使用 **Rust 2.x**：<https://github.com/wenyinos/DeepSeekBalanceMonitor/releases/latest>。
 
 ## 项目状态
 
-v2.4.1 包结构；16 平台（DeepSeek/Kimi/StepFun/OpenRouter 按量 + OCGo/MiniMax/Command Code/GLM/CodeArts 套餐）；管理页设为首选按钮；并行/单打双查询模式；概览/订阅页；账户级告警线、月预算与安静时段；密钥测试与失败退避；备份恢复；小工具契约 v3；只维护 Python 版。
+v2.4.2 包结构；16 平台（DeepSeek/Kimi/StepFun/OpenRouter 按量 + OCGo/MiniMax/Command Code/GLM/CodeArts 套餐）；管理页设为首选按钮；并行/单打双查询模式；概览页（套餐的窗口明细并入各账户卡片）；账户级告警线、月预算与安静时段；密钥测试与失败退避；备份恢复；小工具契约 v3；只维护 Python 版。
 
-### 架构总览（v2.4.1 包结构）
+### 架构总览（v2.4.2 包结构）
 
 ```
 src/
@@ -36,7 +36,7 @@ src/
 │   ├─ settings_dialog.py
 │   └─ icon_renderer.py     托盘图标渲染（5 态：ok/low/fast/degraded/nodata）
 ├─ integrations/
-│   └─ rainmeter_server.py  Rainmeter HTTP 接口
+│   └─ widget_server.py     桌面小工具本地接口（18964 契约）
 ├─ mac/                   macOS 实现（rumps/pywebview，勿动功能）
 └─ webview/               macOS 设置 webview 桥
 ├─ rust-linux/          Rust CLI+守护+Plasma 小组件（工具链固定 1.77.2）
@@ -190,7 +190,7 @@ src/
 
 ### 12. 设置页排版（SettingsFrame._build 单行化）
 
-- 单行行式：查询间隔 / 语言 / 保留天数 / 导出路径 / 启用代理+地址同行；开机自启、Rainmeter 各自独立行
+- 单行行式：查询间隔 / 语言 / 保留天数 / 导出路径 / 启用代理+地址同行；开机自启独立行
 - 预警线与单日线各自两行式：前导词完整表述一行 + 缩进组件行（按量/套餐双 spinbox + 低额/过快勾选框缀于对应行尾）
 - 主题行含图标描边 checkbox；预览色块 5 态（含 fast）；自定义色输入 grid 3+2 位于色块下方
 - API状态变化提醒与 DeepSeek 峰谷时提醒同行
@@ -261,4 +261,4 @@ Ledger 树列由 `package_windows` + `has_status_page` 动态决定（package �
 - **单实例**：`paths.acquire_single_instance()`（Windows 命名互斥体 `Local\<APP_ID>`，其它平台 `flock`）由 `tray_app.main()` 在最前面检查，已被占用时弹一个 5 秒自动关闭的提示再退出。注意用 `tk.Label`+`after` 而非 `messagebox`：后者是模态框，无人点击时会让进程（及其 ~60 MB）一直挂着
 - **构建脚本**：`scripts/build_exe.bat` 会先 kill 旧实例并**等它真正退出**再启动新构建——单实例锁生效后，若旧进程还在，新 exe 会直接退出，出现"以为在跑新版、其实是旧版"。脚本内延时用 `ping -n 2 127.0.0.1` 而非 `timeout`：`timeout` 需要控制台 stdin，在 CI / agent 这种 stdin 被重定向的场景会立即报 `Input redirection is not supported` 并变成空转
 - **SQLite**：`_connect()` / `_connect_package()` 每次连接设 WAL（文件级持久属性）并确保 `(api_id, timestamp)`、`timestamp` 索引存在。busy timeout 无需自行设置：Python 的 `sqlite3.connect()` 默认已是 5 s
-- **本地状态接口**：Rainmeter 的 HTTP 响应**不带** `Access-Control-Allow-Origin`——它携带余额与订阅数据，通配符会让浏览器里任意网页读到并可调 `/check`；Rainmeter 的 WebParser 不依赖 CORS，勿"顺手加回来"
+- **本地状态接口**：18964 的 HTTP 响应**不带** `Access-Control-Allow-Origin`——它携带余额与订阅数据，通配符会让浏览器里任意网页读到并可调 `/check`，勿"顺手加回来"

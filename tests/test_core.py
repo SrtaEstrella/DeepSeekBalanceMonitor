@@ -883,6 +883,29 @@ class AccountFeatureTests(unittest.TestCase):
         self.assertIn("Work", messages[0][0])
         self.assertEqual(app.account_alerts(), [])
 
+    def test_monthly_budget_alerts_the_preferred_account_too(self):
+        from unittest.mock import patch
+        app = self._app([
+            {"id": "a1", "platform": "deepseek", "mode": "payg",
+             "name": "Main", "monthly_budget": 50, "alert_enabled": True},
+        ], preferred="a1")
+        with patch("src.core.storage.get_month_spend", return_value=("CNY", 60.0)):
+            messages = app.account_alerts()
+        self.assertEqual(len(messages), 1)
+        self.assertIn("Main", messages[0][0])
+        # once per calendar month
+        with patch("src.core.storage.get_month_spend", return_value=("CNY", 60.0)):
+            self.assertEqual(app.account_alerts(), [])
+
+    def test_preferred_account_own_threshold_is_not_judged_twice(self):
+        app = self._app([
+            {"id": "a1", "platform": "deepseek", "mode": "payg",
+             "name": "Main", "alert_threshold": 5, "alert_enabled": True},
+        ], preferred="a1")
+        app._api_cache = {"a1": {"balances": {"CNY": {
+            "total_balance": 3.0, "topped_up_balance": 3.0, "granted_balance": 0.0}}}}
+        self.assertEqual(app.account_alerts(), [])
+
     def test_quiet_hours_cross_midnight(self):
         from datetime import datetime
         app = self._app([])

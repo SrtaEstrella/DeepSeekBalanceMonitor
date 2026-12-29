@@ -17,6 +17,7 @@ class MainWindow:
         self._win = None
         self._notebook = None
         self._tabs = {}
+        self._failed_tabs = set()   # builders that raised; the background prebuild skips them
         self._win_icon_handles = []
 
     def _ensure(self):
@@ -252,6 +253,7 @@ class MainWindow:
             return w
         except Exception as e:
             log(f"Failed to build {key} tab: {e}")
+            self._failed_tabs.add(key)
             return None
 
     def _on_tab_changed(self, e):
@@ -335,7 +337,7 @@ class MainWindow:
         # per tick (chained), so no single callback blocks the UI long enough to jank
         def _prebuild_next():
             for k in self._holders:
-                if k not in self._tabs:
+                if k not in self._tabs and k not in self._failed_tabs:
                     self._ensure_tab(k)
                     try:
                         w = self._tabs.get(k)
