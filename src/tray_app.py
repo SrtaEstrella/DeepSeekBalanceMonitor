@@ -192,7 +192,7 @@ def _do_balance_check_once(app: AppState):
             app.error = None
             app.last_check = datetime.now()
         app.bump_revision()
-    if app.icon:
+        if app.icon:
             app.icon.title = app.balance_tooltip()
             _update_icons(app)
         return

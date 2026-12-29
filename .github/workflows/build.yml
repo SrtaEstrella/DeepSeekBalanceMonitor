@@ -61,6 +61,11 @@ jobs:
             --log-level INFO `
             main.py
 
+      - name: Verify EXE bundle
+        shell: pwsh
+        run: |
+          python -c "import subprocess, sys; out = subprocess.check_output(['pyi-archive_viewer', '-b', '-r', 'dist/DeepSeekBalanceMonitor.exe'], text=True); required = ['src.tray_app', 'src.ui.overview_frame', 'src.ui.api_management_frame', 'src.platforms.mimo', 'src.ui.icons', 'pystray', 'cryptography']; missing = [m for m in required if m not in out]; print('Bundle check required:', required); sys.exit(f'Missing modules in EXE: {missing}') if missing else print('Bundle check OK')"
+
       - name: Upload unsigned artifact (SignPath)
         id: upload-unsigned
         if: ${{ env.SIGNPATH_API_TOKEN != '' && env.SIGNPATH_ORG_ID != '' && env.SIGNPATH_PROJECT_SLUG != '' }}

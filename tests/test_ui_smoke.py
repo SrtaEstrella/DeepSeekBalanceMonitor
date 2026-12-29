@@ -1,4 +1,5 @@
 """Headless smoke tests for Phase 3 UI modules, i18n symmetry, version alignment, and pure helpers."""
+import ast
 import importlib
 import unittest
 from pathlib import Path
@@ -80,3 +81,26 @@ class I18nAndUiSmokeTests(unittest.TestCase):
         self.assertEqual(_fmt_value(7.5, "usd"), "$7.50")
         self.assertEqual(_fmt_value(12.345, "percent"), "12.35%")
         self.assertEqual(_fmt_short_date("2026-12-29"), "12/29")
+
+    def test_all_python_sources_compile_for_py310(self):
+        py_files = [ROOT / "main.py", *sorted((ROOT / "src").rglob("*.py"))]
+        mod_names = set()
+        for path in py_files:
+            rel = path.relative_to(ROOT).with_suffix("")
+            name = ".".join(rel.parts)
+            if name.endswith(".__init__"):
+                name = name[:-9]
+            mod_names.add(name)
+
+        for path in py_files:
+            rel_str = str(path.relative_to(ROOT))
+            with self.subTest(file=rel_str):
+                source = path.read_bytes()
+                tree = ast.parse(source, filename=rel_str, feature_version=(3, 10))
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("src"):
+                        self.assertIn(
+                            node.module,
+                            mod_names,
+                            f"{rel_str}:{node.lineno} imports missing module {node.module}",
+                        )
