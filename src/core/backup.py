@@ -50,7 +50,8 @@ def _files() -> list:
 
 
 def backup_now() -> Path:
-    """Writes one timestamped backup folder and returns it."""
+    """Writes one timestamped backup folder atomically via a temporary sibling dir."""
+    import os
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     target = BACKUP_DIR / stamp
@@ -58,21 +59,47 @@ def backup_now() -> Path:
     while target.exists():
         target = BACKUP_DIR / f"{stamp}-{index}"
         index += 1
-    target.mkdir(parents=True)
-    for source in _files():
-        if source.exists():
-            _copy_file(source, target / source.name)
+    tmp_dir = BACKUP_DIR / f".tmp-{target.name}-{os.getpid()}"
+    if tmp_dir.exists():
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    tmp_dir.mkdir(parents=True)
+    try:
+        for source in _files():
+            if source.exists():
+                _copy_file(source, tmp_dir / source.name)
+        os.replace(tmp_dir, target)
+    except Exception:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise
     log(f"Backup written to {target}")
     return target
 
 
+def _validate_keyfile(keyfile: Path) -> None:
+    raw = keyfile.read_bytes().strip()
+    if not raw:
+        raise ValueError("backup .keyfile is empty")
+    try:
+        import base64
+        decoded = base64.urlsafe_b64decode(raw)
+    except Exception as exc:
+        raise ValueError(f"backup .keyfile is invalid: {exc}")
+    if len(decoded) != 32:
+        raise ValueError("backup .keyfile must decode to 32 bytes")
+
+
 def request_restore(source) -> None:
     """Marks a backup folder to be applied on the next start."""
-    src = Path(source)
+    src = Path(source).resolve()
+    if src == CONFIG_DIR.resolve():
+        raise ValueError("cannot restore from the active data directory")
     if not (src / CONFIG_FILE.name).exists() or not (src / DB_FILE.name).exists():
         raise ValueError("not a backup folder: config.json and balance_history.db are required")
+    keyfile = src / ".keyfile"
+    if keyfile.exists():
+        _validate_keyfile(keyfile)
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    PENDING.write_text(json.dumps({"source": str(src.resolve())}), encoding="utf-8")
+    PENDING.write_text(json.dumps({"source": str(src)}), encoding="utf-8")
 
 
 def apply_pending_restore() -> bool:

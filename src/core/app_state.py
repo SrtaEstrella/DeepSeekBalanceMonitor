@@ -45,6 +45,12 @@ class AppState:
         # api_id -> (retry_at, consecutive failures). A failing account is
         # asked less often; a manual refresh clears the gates.
         self._backoff = {}
+        self.snapshot_revision = 0
+
+    def bump_revision(self) -> int:
+        with self._lock:
+            self.snapshot_revision += 1
+            return self.snapshot_revision
 
     @property
     def lang(self):

@@ -17,15 +17,30 @@ else:
 CONFIG_FILE = CONFIG_DIR / "config.json"
 LOG_FILE    = CONFIG_DIR / "app.log"
 DB_FILE     = CONFIG_DIR / "balance_history.db"
+MAX_LOG_BYTES = 2 * 1024 * 1024  # 2 MiB
+
+
+def _rotate_log_if_needed() -> None:
+    try:
+        if LOG_FILE.exists() and LOG_FILE.stat().st_size >= MAX_LOG_BYTES:
+            rotated = LOG_FILE.with_name(LOG_FILE.name + ".1")
+            if rotated.exists():
+                rotated.unlink()
+            LOG_FILE.replace(rotated)
+    except Exception:
+        pass
 
 
 def log(msg: str):
     try:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        _rotate_log_if_needed()
         from datetime import datetime
+        from src.platforms._http import sanitize_message
         ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        safe = sanitize_message(str(msg).replace("\r", " ").replace("\n", " "), max_len=1000)
         with open(LOG_FILE, "a", encoding="utf-8") as f:
-            f.write(f"[{ts}] {msg}\n")
+            f.write(f"[{ts}] {safe}\n")
     except Exception:
         pass
 

@@ -1,22 +1,21 @@
-"""
-Local widget interface — the dsmon2-widget contract on 127.0.0.1:18964.
+"""Local widget interface — the dsmon2-widget contract on 127.0.0.1:18964.
 
-The Rust 2.x desktop widget reads everything it shows from here: the JSON
-payload `docs/INTERFACES.md` §1 defines, on the port that contract fixes. A
-Python build implementing only that section drives the widget without the
-widget changing a line.
-
-The Rainmeter interface (port 17654, a different text shape) stays as it is
-for the older widget — both run side by side; this one has no switch of its
-own and listens whenever the application runs.
+Aligned with docs/INTERFACES.md §1 (Rust 2.x v2.5.1):
+  - `widget_order` ordering via `config.widget_accounts`
+  - 36-day heatmap (`HEATMAP_DAYS = 36`)
+  - `window_monthly_code` support
+  - top-level `today_spend` picks the first account that has one
+  - loopback-only Host validation, 8 KiB request bound, 5 s /check cooldown,
+    and serialized payload cache keyed by `(days, revision, lang, order)`
 """
 import json
 import threading
+import time
 from datetime import date, datetime
-from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from src.core.config import log
+from src.core.config import log, widget_accounts
 from src.core.secure_settings import read_api_key_for_id
 from src.core.storage import (
     get_balance_series,
@@ -28,26 +27,23 @@ from src.core.storage import (
 from src.platforms.registry import get_platform
 
 PORT = 18964
-
-# The payload format version the widget speaks; it refuses unknown majors.
 PAYLOAD_VERSION = 3
-# Whose data this is, for the widget's diagnostics.
-PROVIDER = {"name": "deepseek-balance-monitor", "version": "2.4.1"}
+PROVIDER = {"name": "deepseek-balance-monitor", "version": "2.5.1"}
 
-# `days` only affects the balance curve; anything else is a seven-day one.
 DAYS = (1, 7, 30)
 DEFAULT_DAYS = 7
-# The heat map reads a month of daily figures, and the curve is thinned to
-# this many points — the widget draws a sparkline, not the history page.
-HEATMAP_DAYS = 30
+HEATMAP_DAYS = 36
 MAX_SERIES_POINTS = 240
+MAX_REQUEST_BYTES = 8 * 1024
+MAX_HEADER_LINES = 64
+CHECK_COOLDOWN_SECS = 5.0
+CACHE_TTL_SECS = 2.0
 
-# MiniMax plans report their five-hour window as "5h", OpenCode Go as
-# "rolling"; the payload always speaks the catalog's names.
 _WINDOW_KEYS = {
     "5h": ("5h", "rolling"),
     "weekly": ("weekly",),
     "monthly": ("monthly",),
+    "monthly_code": ("monthly_code",),
     "total": ("total",),
     "basic": ("basic",),
     "on_demand": ("on_demand",),
@@ -57,6 +53,7 @@ _WINDOW_LABEL_KEYS = {
     "5h": "window_5h",
     "weekly": "window_weekly",
     "monthly": "window_monthly",
+    "monthly_code": "window_monthly_code",
     "total": "window_total",
     "basic": "window_basic",
     "on_demand": "window_on_demand",
@@ -65,7 +62,6 @@ _WINDOW_LABEL_KEYS = {
 
 
 def _parse_days(query: str) -> int:
-    """The `days` parameter: one of 1/7/30, anything else reads as 7."""
     values = parse_qs(query).get("days")
     if not values:
         return DEFAULT_DAYS
@@ -74,6 +70,16 @@ def _parse_days(query: str) -> int:
     except (TypeError, ValueError):
         return DEFAULT_DAYS
     return days if days in DAYS else DEFAULT_DAYS
+
+
+def _is_loopback_host(host: str | None) -> bool:
+    if not host:
+        return True
+    value = host.strip().lower()
+    if value.startswith("[::1]"):
+        return True
+    bare = value.split(":", 1)[0]
+    return bare in ("127.0.0.1", "localhost")
 
 
 def _display_name(platform: str) -> str:
@@ -94,7 +100,6 @@ def _balance_entries(balances: dict) -> list:
 
 
 def _rate_entry(api_id: str) -> dict | None:
-    """The burn rate, seven-day reading — the same one the status page shows."""
     try:
         result = get_consumption_rate(days=7, api_id=api_id)
     except Exception as e:
@@ -111,7 +116,6 @@ def _rate_entry(api_id: str) -> dict | None:
 
 
 def _series(api_id: str, days: int) -> list:
-    """The balance curve, thinned to what a sparkline needs (≤ 240 points)."""
     rows = get_balance_series(api_id, days)
     points = []
     for timestamp, total in rows:
@@ -124,7 +128,6 @@ def _series(api_id: str, days: int) -> list:
 
 
 def _thinned(points: list) -> list:
-    """Evenly thins a series, always keeping the last point."""
     if len(points) <= MAX_SERIES_POINTS:
         return points
     step = -(-len(points) // MAX_SERIES_POINTS)  # ceil
@@ -133,12 +136,6 @@ def _thinned(points: list) -> list:
 
 
 def _windows(api_id: str, platform: str, package_data: dict) -> list:
-    """The plan's windows, refined the way the dashboard shows them.
-
-    OpenCode Go reports exact percentages and is returned as recorded; other
-    plans with known pools (GOAT) refine the weekly/monthly windows from the
-    five-hour spend.
-    """
     meta = get_platform(platform)
     names = meta.package_windows if meta else ["5h", "weekly", "monthly"]
     windows = []
@@ -151,7 +148,7 @@ def _windows(api_id: str, platform: str, package_data: dict) -> list:
         if not data:
             continue
         remaining = data.get("percent_remaining", 100 - data.get("usage_percent", 0))
-        if name in ("weekly", "monthly", "total"):
+        if not data.get("exact") and name in ("weekly", "monthly", "total"):
             refined = get_refined_remaining(api_id, target=name)
             if refined is not None:
                 remaining = refined
@@ -164,10 +161,9 @@ def _windows(api_id: str, platform: str, package_data: dict) -> list:
     return windows
 
 
-def _daily(api_id: str) -> list:
-    """Per-day consumption for the heat map: date, used points, weekday."""
+def _daily(api_id: str, platform: str = "") -> list:
     usage = []
-    for day, used in get_package_daily_usage(api_id, HEATMAP_DAYS):
+    for day, used in get_package_daily_usage(api_id, HEATMAP_DAYS, platform=platform):
         try:
             weekday = date.fromisoformat(day).weekday()  # 0 = Monday
         except ValueError:
@@ -177,7 +173,6 @@ def _daily(api_id: str) -> list:
 
 
 def _platform_status(platform: str, status: dict | None) -> str | None:
-    """The platform's own status-page indicator, for the ones that have one."""
     if platform != "deepseek" and not platform.startswith("minimax_"):
         return None
     if not status:
@@ -204,9 +199,8 @@ def _platform_entry(app, api: dict, cache: dict, days: int) -> dict:
     data = cache.get(api_id, {})
 
     if entry["kind"] == "package":
-        entry["windows"] = _windows(api_id, platform,
-                                    data.get("package_data") or {})
-        entry["daily"] = _daily(api_id)
+        entry["windows"] = _windows(api_id, platform, data.get("package_data") or {})
+        entry["daily"] = _daily(api_id, platform)
     else:
         entry["balances"] = _balance_entries(data.get("balances") or {})
         entry["rate"] = _rate_entry(api_id)
@@ -227,12 +221,7 @@ def _platform_entry(app, api: dict, cache: dict, days: int) -> dict:
 
 
 def build_payload(app, days: int = DEFAULT_DAYS) -> dict:
-    """The whole payload, built from the state the tray already keeps.
-
-    Only configured platforms appear (the widget shows exactly what the
-    application would); the per-platform readings come from the poll cache,
-    and the curve and day figures from the history store.
-    """
+    """Build the v3 widget payload ordered by `widget_order` then `apis`."""
     if days not in DAYS:
         days = DEFAULT_DAYS
 
@@ -242,32 +231,25 @@ def build_payload(app, days: int = DEFAULT_DAYS) -> dict:
         cache = dict(app._api_cache)
 
     apis = [
-        api for api in (app.config.get("apis") or [])
-        if api.get("show_in_widget", True)
-        and read_api_key_for_id(api.get("id") or "")
+        api for api in widget_accounts(app.config)
+        if read_api_key_for_id(api.get("id") or "")
     ]
     platforms = [_platform_entry(app, api, cache, days) for api in apis]
 
-    # The top-level indicator is the preferred platform's, the way the tray
-    # icon follows it.
+    # Top-level indicator prefers the configured preferred account, else first status.
     preferred_id = app.config.get("preferred_api_id") or ""
     preferred = next((api for api in apis if api.get("id") == preferred_id), None)
     status = None
     if preferred:
-        status = _platform_status(preferred.get("platform", ""),
-                                  (cache.get(preferred_id) or {}).get("service_status"))
+        status = _platform_status(
+            preferred.get("platform", ""),
+            (cache.get(preferred_id) or {}).get("service_status"),
+        )
+    if not status:
+        status = next((p.get("service_status") for p in platforms if p.get("service_status")), None)
 
-    # What today has cost the preferred balance account.
-    today_spend = None
-    if preferred and preferred.get("mode", "payg") == "payg":
-        spent = get_today_total_spend(preferred_id)
-        if spent:
-            today_spend = {
-                "platform": preferred.get("platform", ""),
-                "account_id": preferred_id,
-                "currency": spent[0],
-                "amount": spent[1],
-            }
+    # Top-level compatibility field: first account carrying a `today_spend`.
+    today_spend = next((p["today_spend"] for p in platforms if p.get("today_spend")), None)
 
     now = datetime.now()
     return {
@@ -285,9 +267,29 @@ def build_payload(app, days: int = DEFAULT_DAYS) -> dict:
 
 
 def _make_server(app, port: int = PORT) -> ThreadingHTTPServer:
+    state_lock = threading.Lock()
+    payload_cache: dict[tuple, tuple[float, bytes]] = {}
+    last_check_trigger = [0.0]
+
+    def _cached_body(days: int) -> bytes:
+        with app._lock:
+            rev = getattr(app, "snapshot_revision", 0)
+            lang = app.lang
+            order = tuple(app.config.get("widget_order") or [])
+        key = (days, rev, lang, order)
+        now_mono = time.monotonic()
+        with state_lock:
+            hit = payload_cache.get(key)
+            if hit is not None and (now_mono - hit[0]) < CACHE_TTL_SECS:
+                return hit[1]
+        data = json.dumps(build_payload(app, days), ensure_ascii=False).encode("utf-8")
+        with state_lock:
+            payload_cache.clear()
+            payload_cache[key] = (now_mono, data)
+        return data
+
     class _Handler(BaseHTTPRequestHandler):
-        def _respond(self, body: dict):
-            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        def _respond_bytes(self, data: bytes):
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
@@ -302,18 +304,41 @@ def _make_server(app, port: int = PORT) -> ThreadingHTTPServer:
             self.send_header("Connection", "close")
             self.end_headers()
 
+        def _validate_request(self) -> int | None:
+            if len(self.path.encode("utf-8", "ignore")) > MAX_REQUEST_BYTES:
+                return 400
+            if len(self.headers) > MAX_HEADER_LINES:
+                return 431
+            total_bytes = len(self.requestline.encode("latin-1", "ignore"))
+            for k, v in self.headers.items():
+                total_bytes += len(k) + len(v) + 4
+                if total_bytes > MAX_REQUEST_BYTES:
+                    return 431
+            if not _is_loopback_host(self.headers.get("Host")):
+                return 403
+            return None
+
         def do_GET(self):
+            err = self._validate_request()
+            if err is not None:
+                self._respond_status(err)
+                return
             parsed = urlparse(self.path)
             if parsed.path not in ("/widget-status", "/check"):
                 self._respond_status(404)
                 return
             if parsed.path == "/check":
-                # Fire a poll and answer with the current snapshot, without
-                # waiting for the poll to finish (the contract's semantics).
-                trigger = getattr(app, "_trigger_check", None)
-                if trigger:
-                    trigger()
-            self._respond(build_payload(app, _parse_days(parsed.query)))
+                now_mono = time.monotonic()
+                fire = False
+                with state_lock:
+                    if (now_mono - last_check_trigger[0]) >= CHECK_COOLDOWN_SECS:
+                        last_check_trigger[0] = now_mono
+                        fire = True
+                if fire:
+                    trigger = getattr(app, "_trigger_check", None)
+                    if trigger:
+                        trigger()
+            self._respond_bytes(_cached_body(_parse_days(parsed.query)))
 
         def _method_not_allowed(self):
             self._respond_status(405)
@@ -327,11 +352,6 @@ def _make_server(app, port: int = PORT) -> ThreadingHTTPServer:
 
 
 def start_widget_server(app) -> None:
-    """Starts the widget interface; the application runs on if the port is taken.
-
-    A taken port (another copy, or another build) leaves the interface
-    unavailable — logged, and nothing else changes.
-    """
     def _serve():
         try:
             server = _make_server(app)
