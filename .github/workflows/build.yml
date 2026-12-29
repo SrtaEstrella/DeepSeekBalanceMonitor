@@ -3,7 +3,7 @@ name: Build
 on:
   pull_request:
   push:
-    branches: ["main"]
+    branches: ["main", "legacy"]
     tags: ["v[0-9]*"]
   workflow_dispatch:
 
@@ -25,6 +25,7 @@ jobs:
         run: python -m unittest discover -s tests -v
 
   release:
+    needs: test
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     permissions:
@@ -53,6 +54,8 @@ jobs:
             --icon assets/app.ico `
             --paths . `
             --add-data "assets/app.ico`;." `
+            --hidden-import=src.platforms.mimo `
+            --hidden-import=src.ui.icons `
             --version-file scripts/version_info.txt `
             --clean `
             --log-level INFO `
@@ -101,9 +104,23 @@ jobs:
           $assets = @(Get-Item dist/DeepSeekBalanceMonitor.exe)
           $rmskin = Get-Item "dist/*.rmskin" -ErrorAction SilentlyContinue
           if ($rmskin) { $assets += $rmskin }
+          $isPrerelease = $env:GITHUB_REF_NAME -match '-'
+          $notes = @"
+          Python build ($env:GITHUB_REF_NAME).
+
+          - Syncs Rust 2.x improvements from v2.4.2 through v2.5.1 (10 families / 23 selectable platforms, HTTP hardening, atomic config & backup, schema v2, 120s dedup, cycle charts with manual billing day, widget drag-reorder, and 18964 server hardening).
+          - Rust 2.x stable releases & dsmon2-widget: https://github.com/$env:GITHUB_REPOSITORY/releases/latest
+          "@
           gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:GITHUB_REF_NAME $assets --clobber --repo $env:GITHUB_REPOSITORY
+            if ($isPrerelease) {
+              gh release edit $env:GITHUB_REF_NAME --prerelease --notes $notes --repo $env:GITHUB_REPOSITORY
+            }
           } else {
-            gh release create $env:GITHUB_REF_NAME $assets --title $env:GITHUB_REF_NAME --notes "Python build." --repo $env:GITHUB_REPOSITORY
+            if ($isPrerelease) {
+              gh release create $env:GITHUB_REF_NAME $assets --title $env:GITHUB_REF_NAME --notes $notes --prerelease --repo $env:GITHUB_REPOSITORY
+            } else {
+              gh release create $env:GITHUB_REF_NAME $assets --title $env:GITHUB_REF_NAME --notes $notes --repo $env:GITHUB_REPOSITORY
+            }
           }

@@ -302,7 +302,7 @@ class SettingsFrame(ttk.Frame):
             lbl.bind("<Button-1>", lambda e: webbrowser.open(url))
             return lbl
         ver_row = ttk.Frame(scroll_frame); ver_row.pack(fill="x")
-        ttk.Label(ver_row, text="v2.4.1",
+        ttk.Label(ver_row, text="v2.5.1",
                   foreground="gray").pack(side="left")
         _make_link(ver_row, "GitHub",
                    "https://github.com/SrtaEstrella/DeepSeekBalanceMonitor").pack(side="left", padx=(10, 0))
