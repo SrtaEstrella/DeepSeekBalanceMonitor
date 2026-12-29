@@ -4,7 +4,7 @@ All notable changes to DeepSeek Balance Monitor are documented here.
 
 ## Python v2.5.1 (2026-12-29)
 
-Syncs upstream Python `v2.4.2` and ports all Python-side improvements from Rust 2.x `v2.4.2` through `v2.5.1` (`rust-windows/`, `rust-linux/` and Rainmeter remain retired; the standalone Subscriptions tab is kept and upgraded for billing-cycle charts and per-account reset days).
+Syncs upstream Python `v2.4.2` and ports all Python-side improvements from Rust 2.x `v2.4.2` through `v2.5.1` (`rust-windows/`, `rust-linux/` and Rainmeter remain retired; keeps `v2.4.2`'s design of folding Subscriptions into Overview cards).
 
 ### Added
 
@@ -15,8 +15,8 @@ Syncs upstream Python `v2.4.2` and ports all Python-side improvements from Rust 
   - **GLM Balance**: `glm_payg_cn` / `glm_payg_global` (prefers `availableBalance`).
   - `command_code_goat` is retained as a hidden compatibility alias routing to the 4-step query.
 - **Desktop widget card drag-reorder**: the Manage page adds a "Desktop widget card order" panel supporting drag-handle reordering and up/down arrow buttons across balance and subscription cards, persisted in `widget_order` and served over 18964.
-- **Billing-cycle charts and manual reset day (`billing_day`)**: every plan account supports a per-account monthly reset day (1–31, blank = infer from API); the Subscriptions page now renders compact unified 2-column cards (odd trailing card stays in the left column) with an embedded `Canvas` bar chart toggling between current cycle and all cycles.
-- **Iconized main window and quick-setup guide**: adds `src/ui/icons.py` (Pillow-rendered icons to avoid missing-glyph boxes), a 3-step setup guide when no accounts exist, direct official console links, and a 2-column Overview page with summary refresh bar and multi-window mini progress bars.
+- **Billing-cycle charts and manual reset day (`billing_day`) inside Overview**: keeps `v2.4.2`'s "Subscriptions folded into Overview" layout — every plan card on the 2-column Overview grid (odd trailing card stays in the left column, top-aligned) unifies returned quota windows, an independent monthly reset day (1–31, blank = infer from API), and an embedded `Canvas` bar chart toggling between current cycle and all cycles (interactive controls skip card navigation).
+- **Iconized main window and quick-setup guide**: adds `src/ui/icons.py` (Pillow-rendered icons to avoid missing-glyph boxes), a 3-step setup guide when no accounts exist, direct official console links, and a compact 2-column Overview refresh bar and header.
 
 ### Fixed & Hardened
 
@@ -25,7 +25,7 @@ Syncs upstream Python `v2.4.2` and ports all Python-side improvements from Rust 
 - **HTTP hardening**: `src/platforms/_http.py` adds `clean_header_token`, 1 MiB / 4 MiB body caps, `sanitize_message` (including `tp-` tokens), `json_f64`, `parse_reset_seconds`, and request-local openers.
 - **Storage, config & backup hardening**: atomic temp-file + `fsync` + `os.replace` config saves (with retries); 2 MiB log rotation with newline escaping and redaction; atomic temp-dir backups and restore validation blocking active-dir or invalid keyfiles; backwards-compatible `package_history` columns (`monthly_code_percent`, `monthly_code_reset`, `primary_used`, `primary_cap`) with `PRAGMA user_version=2` (negative-bucket normalization preserved); 120 s write deduplication; `total`-based currency-isolated daily spend; `primary_window` auto-fallback for package daily usage; inline duplicate-key validation in the account dialog.
 - **18964 widget server hardening**: provider version `2.5.1`, `HEATMAP_DAYS = 36`, `window_monthly_code`, `widget_order` ordering, compatibility top-level `today_spend` picking the first account with spend, loopback-only `Host` check (403), 8 KiB request limit, 5 s `/check` cooldown, and revision-keyed payload cache.
-- **Subscriptions polish**: hides unreturned windows uniformly; auto-sizes countdown labels so long countdowns never clip; formats USD pools as `$x.xx` and credit pools as integers.
+- **Overview plan card polish**: hides unreturned windows uniformly; auto-sizes countdown labels so long countdowns never clip; formats USD pools as `$x.xx` and credit pools as integers.
 
 ## Python v2.4.2 (2026-12-20)
 

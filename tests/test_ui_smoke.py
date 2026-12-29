@@ -41,7 +41,6 @@ class I18nAndUiSmokeTests(unittest.TestCase):
             self.skipTest("tkinter unavailable in headless environment")
 
         tk_modules = (
-            "src.ui.subscriptions_frame",
             "src.ui.overview_frame",
             "src.ui.api_management_frame",
             "src.ui.main_window",
@@ -73,7 +72,7 @@ class I18nAndUiSmokeTests(unittest.TestCase):
 
     @unittest.skipUnless(_HAS_TK, "tkinter unavailable in headless environment")
     def test_subscription_formatting_helpers(self):
-        from src.ui.subscriptions_frame import _bar_color, _fmt_short_date, _fmt_value
+        from src.ui.overview_frame import _bar_color, _fmt_short_date, _fmt_value
         self.assertEqual(_bar_color(10), "#d93025")
         self.assertEqual(_bar_color(45), "#e6a23c")
         self.assertEqual(_bar_color(80), "#2e7d32")

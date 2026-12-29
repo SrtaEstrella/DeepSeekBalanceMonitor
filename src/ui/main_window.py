@@ -105,10 +105,6 @@ class MainWindow:
             from src.ui.history_dialog import HistoryFrame
             return HistoryFrame(parent, self.app)
 
-        def _build_subscriptions(parent):
-            from src.ui.subscriptions_frame import SubscriptionsFrame
-            return SubscriptionsFrame(parent, self.app)
-
         def _build_settings(parent):
             from src.ui.settings_dialog import SettingsFrame
             return SettingsFrame(parent, self.app, on_save=self._on_settings_saved)
@@ -116,7 +112,6 @@ class MainWindow:
         _register("overview", T("tab_overview", lang), _build_overview, "overview")
         _register("manage", T("tab_manage", lang), _build_manage, "wallet")
         _register("history", T("tab_dashboard", lang), _build_dashboard, "chart")
-        _register("subscriptions", T("tab_subscriptions", lang), _build_subscriptions, "layers")
         _register("settings", T("tab_settings", lang), _build_settings, "settings")
         if self.app.demo_mode:
             def _build_dev(parent):
@@ -401,7 +396,7 @@ class MainWindow:
                 sett.refresh_preferred_selector()
         except Exception:
             pass
-        for key in ("overview", "subscriptions"):
+        for key in ("overview",):
             try:
                 page = self._tabs.get(key)
                 if page is not None and hasattr(page, "refresh"):
