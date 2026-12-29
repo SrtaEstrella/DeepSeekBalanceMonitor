@@ -19,7 +19,7 @@ jobs:
           python-version: "3.10"
 
       - name: Install test dependencies
-        run: pip install cryptography
+        run: pip install Pillow cryptography
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
@@ -46,6 +46,63 @@ jobs:
 
       - name: Install dependencies
         run: pip install pystray Pillow cryptography pyinstaller
+
+      - name: Windows UI smoke test (real Tk + Pillow)
+        shell: pwsh
+        env:
+          APPDATA: ${{ runner.temp }}\dsmon_ui_smoke
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
+          @'
+          import os
+          import shutil
+          import tkinter as tk
+          from src.core.app_state import AppState
+          from src.core.config import DEFAULT_CONFIG
+          from src.ui import icons
+          from src.ui.overview_frame import OverviewFrame
+          from src.ui.manage_frame import ManageFrame
+          from src.ui.history_dialog import HistoryFrame
+          from src.ui.settings_dialog import SettingsFrame
+          from src.ui.icon_renderer import create_icon_image
+
+          root = tk.Tk()
+          root.withdraw()
+          try:
+              app = AppState()
+              app.config = {**DEFAULT_CONFIG, "apis": [], "language": "zh"}
+              app._tk_root = root
+
+              for name in icons.ICON_NAMES:
+                  ico = icons.get_icon(name, 14, "#37474f")
+                  assert ico is not None, f"icon {name} returned None"
+
+              ov = OverviewFrame(root, app)
+              ov.refresh()
+              mg = ManageFrame(root, app)
+              mg.on_show()
+              mg.refresh()
+              mg.select_api("nonexistent")
+              mg.mgmt._open_form(mode="add")
+              root.update_idletasks()
+              for child in root.winfo_children():
+                  if isinstance(child, tk.Toplevel):
+                      child.destroy()
+
+              hist = HistoryFrame(root, app)
+              hist.refresh_api_selector()
+              sett = SettingsFrame(root, app)
+              sett.refresh_preferred_selector()
+
+              img = create_icon_image(app)
+              assert img.size == (256, 256), f"unexpected tray icon size: {img.size}"
+              root.update_idletasks()
+              print("Windows UI smoke test OK")
+          finally:
+              root.destroy()
+              shutil.rmtree(os.environ["APPDATA"], ignore_errors=True)
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build EXE
         run: |

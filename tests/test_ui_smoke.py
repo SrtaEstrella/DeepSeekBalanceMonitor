@@ -1,6 +1,7 @@
 """Headless smoke tests for Phase 3 UI modules, i18n symmetry, version alignment, and pure helpers."""
 import ast
 import importlib
+import string
 import unittest
 from pathlib import Path
 
@@ -104,3 +105,65 @@ class I18nAndUiSmokeTests(unittest.TestCase):
                             mod_names,
                             f"{rel_str}:{node.lineno} imports missing module {node.module}",
                         )
+
+    def test_all_icons_draw_without_error(self):
+        from src.ui import icons
+        if icons.Image is None:
+            self.skipTest("Pillow unavailable in headless environment")
+        for name in icons.ICON_NAMES:
+            for size in (10, 12, 13, 14):
+                with self.subTest(icon=name, size=size):
+                    img = icons._draw_icon(name, size, "#37474f")
+                    self.assertIsNotNone(img)
+                    self.assertEqual(img.mode, "RGBA")
+                    self.assertEqual(img.size, (size, size))
+
+    def test_i18n_calls_and_pil_integer_params(self):
+        formatter = string.Formatter()
+        py_files = [
+            ROOT / "main.py",
+            *(p for p in sorted((ROOT / "src").rglob("*.py")) if "mac" not in p.parts),
+        ]
+        for path in py_files:
+            rel_str = str(path.relative_to(ROOT))
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel_str)
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == "T"
+                    and node.args
+                    and isinstance(node.args[0], ast.Constant)
+                    and isinstance(node.args[0].value, str)
+                ):
+                    key = node.args[0].value
+                    kw_names = {kw.arg for kw in node.keywords if kw.arg}
+                    for lang in ("zh", "en"):
+                        self.assertIn(key, _T[lang], f"{rel_str}:{node.lineno} T({key!r}) missing in {lang}")
+                        fields = {
+                            fn.split(".")[0].split("[")[0]
+                            for _, fn, _, _ in formatter.parse(_T[lang][key])
+                            if fn
+                        }
+                        self.assertTrue(
+                            fields.issubset(kw_names),
+                            f"{rel_str}:{node.lineno} T({key!r}) in {lang} needs {fields}, got {kw_names}",
+                        )
+                if (
+                    "ui" in path.parts
+                    and isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr in ("line", "rectangle", "rounded_rectangle", "ellipse", "polygon", "arc")
+                ):
+                    for kw in node.keywords:
+                        if kw.arg in ("width", "radius"):
+                            expr = ast.unparse(kw.value)
+                            self.assertNotIn(
+                                ".",
+                                expr,
+                                f"{rel_str}:{node.lineno} .{node.func.attr}({kw.arg}={expr}) must be int",
+                            )
+                            self.assertTrue(
+                                "/" not in expr or "//" in expr,
+                                f"{rel_str}:{node.lineno} .{node.func.attr}({kw.arg}={expr}) must be int",
+                            )

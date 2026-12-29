@@ -60,27 +60,27 @@ class ApiManagementFrame(ttk.Frame):
         ico_ext = get_icon("external", 13, "#1a5fb4")
 
         self._btn_edit = ttk.Button(
-            header, text=T("edit_api", lang), image=ico_edit,
+            header, text=T("edit_api", lang), image=ico_edit or "",
             compound="left" if ico_edit else "none", command=self._on_edit,
         )
         self._btn_edit.pack(side="right", padx=(4, 0))
         self._btn_delete = ttk.Button(
-            header, text=T("delete_api", lang), image=ico_del,
+            header, text=T("delete_api", lang), image=ico_del or "",
             compound="left" if ico_del else "none", command=self._on_delete,
         )
         self._btn_delete.pack(side="right", padx=(4, 0))
         self._btn_console = ttk.Button(
-            header, text=T("console_btn", lang), image=ico_ext,
+            header, text=T("console_btn", lang), image=ico_ext or "",
             compound="left" if ico_ext else "none", command=self._on_open_console,
         )
         self._btn_console.pack(side="right", padx=(4, 0))
         self._btn_add = ttk.Button(
-            header, text=T("add_api", lang), image=ico_add,
+            header, text=T("add_api", lang), image=ico_add or "",
             compound="left" if ico_add else "none", command=self._on_add,
         )
         self._btn_add.pack(side="right", padx=(4, 0))
         self._btn_pref = ttk.Button(
-            header, text=T("set_preferred_btn", lang), image=ico_star,
+            header, text=T("set_preferred_btn", lang), image=ico_star or "",
             compound="left" if ico_star else "none", command=self._on_set_preferred,
         )
         self._btn_pref.pack(side="right")
@@ -490,7 +490,7 @@ class ApiManagementFrame(ttk.Frame):
                 except Exception:
                     pass
         ttk.Button(
-            plat_row, text=T("console_btn", lang), image=ico_ext,
+            plat_row, text=T("console_btn", lang), image=ico_ext or "",
             compound="left" if ico_ext else "none", command=_open_selected_console,
         ).pack(side="left", padx=(8, 0))
 

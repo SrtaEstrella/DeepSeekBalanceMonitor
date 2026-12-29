@@ -33,10 +33,16 @@ class ManageFrame(ttk.Frame):
         self.ledger = LedgerFrame(self, self.app, show_selector=False)
         self.ledger.empty_text = T("no_apis", lang)
         self.ledger.pack(fill="both", expand=True)
+        self._on_mgmt_selected(self.mgmt._selected_id())
 
     def _on_mgmt_selected(self, api_id):
         """Management table selection drives the ledger below (empty clears it)."""
-        self.ledger.set_api_id(api_id or "")
+        if hasattr(self, "ledger") and self.ledger is not None:
+            self.ledger.set_api_id(api_id or "")
+
+    def select_api(self, api_id: str) -> bool:
+        """Select an account row in the management table (used by Overview cards)."""
+        return self.mgmt.select_api(api_id)
 
     # pass-throughs so MainWindow's generic on_show/refresh hooks keep working
     def on_show(self):

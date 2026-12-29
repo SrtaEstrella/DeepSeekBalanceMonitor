@@ -86,7 +86,7 @@ class OverviewFrame(ttk.Frame):
         ttk.Button(
             bar,
             text=T("refresh_btn", lang),
-            image=refresh_icon,
+            image=refresh_icon or "",
             compound="left" if refresh_icon else "none",
             command=self._manual_refresh,
         ).pack(side="right")
