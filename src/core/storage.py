@@ -4,21 +4,18 @@ Balance history storage — SQLite-backed, for spend-rate / trend analysis.
 import csv
 import os
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from src.core.paths import DB_FILE, CONFIG_DIR, LOG_FILE, log
 from src.core.config import load_config
 from src.platforms.registry import billing_col as BILLING_COL_MAP_REF
+from src.platforms.registry import get_platform, PRIMARY_WINDOW_ORDER
+
+SCHEMA_VERSION = 2
+DEDUP_WINDOW_SECONDS = 120
 
 
-def _connect():
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(DB_FILE))
-    # WAL keeps the readers (the widget server, the history window, the macOS
-    # app) off the writer's lock. No busy-timeout statement is needed: Python's
-    # sqlite3 already connects with a 5 s timeout, so a lost write race waits
-    # instead of raising "database is locked".
-    conn.execute("PRAGMA journal_mode=WAL")
+def _ensure_balance_schema(conn: sqlite3.Connection) -> None:
     conn.execute("""
         CREATE TABLE IF NOT EXISTS balance_history (
             id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -31,20 +28,20 @@ def _connect():
             api_id          TEXT
         )
     """)
-    # Migrate: add columns if missing from older DB
     for col in ("service_status TEXT", "api_id TEXT"):
         try:
             conn.execute(f"ALTER TABLE balance_history ADD COLUMN {col}")
         except sqlite3.OperationalError:
             pass
-    # Indexes for the two shapes every reader uses: (api_id, timestamp) and timestamp.
-    for ddl in ("CREATE INDEX IF NOT EXISTS idx_balance_api_ts ON balance_history(api_id, timestamp)",
-                "CREATE INDEX IF NOT EXISTS idx_balance_ts ON balance_history(timestamp)"):
+    for ddl in (
+        "CREATE INDEX IF NOT EXISTS idx_balance_api_ts ON balance_history(api_id, timestamp)",
+        "CREATE INDEX IF NOT EXISTS idx_balance_ts ON balance_history(timestamp)",
+        "CREATE INDEX IF NOT EXISTS idx_balance_currency_ts ON balance_history(currency, timestamp)",
+    ):
         try:
             conn.execute(ddl)
         except sqlite3.OperationalError:
             pass
-    # migrate legacy rows with NULL api_id to preferred_api_id if available
     try:
         cur = conn.execute("SELECT COUNT(*) FROM balance_history WHERE api_id IS NULL OR api_id=''")
         cnt = cur.fetchone()[0]
@@ -53,18 +50,8 @@ def _connect():
             pref = cfg.get("preferred_api_id") or (cfg.get("apis") or [{}])[0].get("id") if cfg.get("apis") else None
             if pref:
                 conn.execute("UPDATE balance_history SET api_id=? WHERE api_id IS NULL OR api_id=''", (pref,))
-                conn.commit()
     except Exception:
         pass
-    # Normalize stored rows that carry a negative balance bucket: a negative
-    # topped/granted is not usable balance, so clamp each bucket at 0 and
-    # re-derive total from the clamped buckets (topped -0.10 + granted 6.00 =>
-    # 6.00, not the raw sum 5.90). Rows written before this rule — and rows
-    # written by the Rust builds, which persist raw API values — are repaired
-    # here so the consumption-rate statistics agree with the display. The WHERE
-    # clause touches nothing else: platforms whose components are never
-    # negative (e.g. OpenRouter, where topped_up is the historical gross
-    # top-up, not remaining cash) are left completely untouched.
     try:
         conn.execute(
             "UPDATE balance_history SET "
@@ -75,29 +62,121 @@ def _connect():
         )
     except Exception:
         pass
-    conn.commit()
+
+
+def _ensure_package_schema(conn: sqlite3.Connection) -> None:
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS package_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            api_id TEXT NOT NULL,
+            timestamp TEXT NOT NULL,
+            h5_percent REAL,
+            h5_reset INTEGER,
+            weekly_percent REAL,
+            weekly_reset INTEGER,
+            monthly_percent REAL,
+            monthly_reset INTEGER,
+            monthly_code_percent REAL,
+            monthly_code_reset INTEGER,
+            primary_used REAL,
+            primary_cap REAL,
+            service_status TEXT
+        )
+    """)
+    for col in (
+        "service_status TEXT",
+        "monthly_code_percent REAL",
+        "monthly_code_reset INTEGER",
+        "primary_used REAL",
+        "primary_cap REAL",
+    ):
+        try:
+            conn.execute(f"ALTER TABLE package_history ADD COLUMN {col}")
+        except sqlite3.OperationalError:
+            pass
+    for ddl in (
+        "CREATE INDEX IF NOT EXISTS idx_package_api_ts ON package_history(api_id, timestamp)",
+        "CREATE INDEX IF NOT EXISTS idx_package_ts ON package_history(timestamp)",
+    ):
+        try:
+            conn.execute(ddl)
+        except sqlite3.OperationalError:
+            pass
+
+
+def _connect():
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(DB_FILE))
+    # WAL keeps the readers (the widget server, the history window, the macOS
+    # app) off the writer's lock. Python's sqlite3 defaults to a 5 s timeout.
+    conn.execute("PRAGMA journal_mode=WAL")
+    ver = conn.execute("PRAGMA user_version").fetchone()[0]
+    if ver < SCHEMA_VERSION:
+        _ensure_balance_schema(conn)
+        _ensure_package_schema(conn)
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        conn.commit()
+    else:
+        # Keep normalizing any negative buckets written externally (e.g. by older builds).
+        cur = conn.execute(
+            "UPDATE balance_history SET "
+            "total = MAX(0, topped) + MAX(0, granted), "
+            "topped = MAX(0, topped), "
+            "granted = MAX(0, granted) "
+            "WHERE topped < 0 OR granted < 0"
+        )
+        if cur.rowcount:
+            conn.commit()
     return conn
 
 
+def _is_duplicate_reading(conn: sqlite3.Connection, table: str, where_sql: str,
+                          params: tuple, ts: str) -> bool:
+    """Return True if the newest row is identical in timestamp or within 120 s."""
+    try:
+        cur = conn.execute(
+            f"SELECT timestamp FROM {table} WHERE {where_sql} ORDER BY timestamp DESC LIMIT 1",
+            params,
+        )
+        row = cur.fetchone()
+        if not row or not row[0]:
+            return False
+        if row[0] == ts:
+            return True
+        last_dt = datetime.strptime(row[0], "%Y-%m-%d %H:%M:%S")
+        now_dt = datetime.strptime(ts, "%Y-%m-%d %H:%M:%S")
+        return abs((now_dt - last_dt).total_seconds()) < DEDUP_WINDOW_SECONDS
+    except Exception:
+        return False
+
+
 def save_balance_record(currency: str, total: float, topped: float, granted: float,
-                        service_status: str | None = None, api_id: str | None = None):
-    """Insert one balance record. Called after each successful balance check."""
+                        service_status: str | None = None, api_id: str | None = None,
+                        timestamp: str | None = None) -> bool:
+    """Insert one balance record, skipping duplicates within the 120 s window."""
     try:
         conn = _connect()
-        ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        # resolve api_id if not given
+        ts = timestamp or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         if not api_id:
             cfg = load_config()
             api_id = cfg.get("preferred_api_id", "")
+        aid = api_id or ""
+        if _is_duplicate_reading(
+            conn, "balance_history", "api_id=? AND currency=?", (aid, currency), ts
+        ):
+            conn.close()
+            return False
         conn.execute(
             "INSERT INTO balance_history (timestamp, currency, total, topped, granted, service_status, api_id) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (ts, currency, total, topped, granted, service_status, api_id or ""),
+            (ts, currency, total, topped, granted, service_status, aid),
         )
         conn.commit()
         conn.close()
+        return True
     except Exception as e:
         log(f"Failed to save balance record: {e}")
+        return False
 
 
 def get_refined_remaining_series(api_id: str, target: str = "monthly",
@@ -437,18 +516,45 @@ def get_refined_hourly_distribution(api_id: str, days: int = 7) -> tuple:
     return labels, vals, source
 
 
-def get_today_spend(api_id: str, mode: str = "payg", billing_period: str | None = None) -> float:
-    """Single-day consumption for today, in CNY (payg) or percent-points (package).
-    Busy-period deltas only (same aggregation as the daily-usage charts)."""
+def _pick_package_column(conn: sqlite3.Connection, api_id: str, cutoff: str,
+                         platform: str = "", preferred_window: str | None = None) -> tuple[str, str]:
+    """Choose the first window key/column that has recorded history rows."""
+    candidates = []
+    if preferred_window:
+        candidates.append(preferred_window)
+    meta = get_platform(platform) if platform else None
+    if meta:
+        primary = meta.primary_window()
+        if primary and primary not in candidates:
+            candidates.append(primary)
+    for win in PRIMARY_WINDOW_ORDER:
+        if win not in candidates:
+            candidates.append(win)
+
+    for win in candidates:
+        col = BILLING_COL_MAP_REF(win)
+        try:
+            row = conn.execute(
+                f"SELECT 1 FROM package_history WHERE api_id=? AND timestamp>=? AND {col} IS NOT NULL LIMIT 1",
+                (api_id or "", cutoff),
+            ).fetchone()
+            if row:
+                return win, col
+        except sqlite3.OperationalError:
+            continue
+    fallback = candidates[0] if candidates else "monthly"
+    return fallback, BILLING_COL_MAP_REF(fallback)
+
+
+def get_today_spend(api_id: str, mode: str = "payg", billing_period: str | None = None,
+                    platform: str = "") -> float:
+    """Single-day consumption for today, in preferred currency (`total`) or percent-points."""
     try:
-        from datetime import datetime
         cutoff = datetime.now().strftime("%Y-%m-%d 00:00:00")
         if mode == "package":
-            col_map = {"5h": "h5_percent", "weekly": "weekly_percent", "monthly": "monthly_percent",
-                   "total": "monthly_percent", "basic": "h5_percent",
-                   "on_demand": "weekly_percent"}
-            col = col_map.get(billing_period or "", "monthly_percent")
             conn = _connect_package()
+            _win, col = _pick_package_column(conn, api_id, cutoff, platform=platform,
+                                             preferred_window=billing_period)
             cur = conn.execute(
                 f"SELECT timestamp, {col} FROM package_history "
                 f"WHERE api_id=? AND timestamp >= ? AND {col} IS NOT NULL ORDER BY timestamp ASC",
@@ -457,20 +563,26 @@ def get_today_spend(api_id: str, mode: str = "payg", billing_period: str | None 
             conn.close()
             spend = 0.0
             for i in range(1, len(rows)):
-                rise = (rows[i][1] or 0) - (rows[i-1][1] or 0)
+                rise = (rows[i][1] or 0) - (rows[i - 1][1] or 0)
                 if rise > 0:
                     spend += rise
         else:
             conn = _connect()
             cur = conn.execute(
-                "SELECT timestamp, topped FROM balance_history "
+                "SELECT currency, total FROM balance_history "
                 "WHERE api_id=? AND timestamp >= ? ORDER BY timestamp ASC",
                 (api_id or "", cutoff))
             rows = cur.fetchall()
             conn.close()
+            if not rows:
+                return 0.0
+            # Filter to preferred currency (CNY if present, else first seen).
+            currencies = {r[0] for r in rows}
+            target_cur = "CNY" if "CNY" in currencies else rows[0][0]
+            series = [r[1] for r in rows if r[0] == target_cur]
             spend = 0.0
-            for i in range(1, len(rows)):
-                drop = rows[i-1][1] - rows[i][1]
+            for i in range(1, len(series)):
+                drop = series[i - 1] - series[i]
                 if drop > 0:
                     spend += drop
         return round(spend, 2)
@@ -482,41 +594,39 @@ def get_today_spend(api_id: str, mode: str = "payg", billing_period: str | None 
 # ─── Widget payload queries (the dsmon2-widget contract, INTERFACES §1) ───
 
 def get_balance_series(api_id: str, days: int) -> list:
-    """Ascending (timestamp, total) pairs within `days`, for the widget curve.
-
-    The 2.x build reads the same rows here (`total`, not `topped`); the caller
-    thins the series before sending it.
-    """
+    """Ascending (timestamp, total) pairs within `days`, for the widget curve."""
     try:
         conn = _connect()
         cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
         cur = conn.execute(
-            "SELECT timestamp, total FROM balance_history "
+            "SELECT timestamp, currency, total FROM balance_history "
             "WHERE api_id=? AND timestamp>=? ORDER BY timestamp ASC",
             (api_id or "", cutoff),
         )
         rows = cur.fetchall()
         conn.close()
-        return [(r[0], r[1]) for r in rows]
+        if not rows:
+            return []
+        currencies = {r[1] for r in rows}
+        target_cur = "CNY" if "CNY" in currencies else rows[0][1]
+        return [(r[0], r[2]) for r in rows if r[1] == target_cur]
     except Exception as e:
         log(f"Failed to read balance series: {e}")
         return []
 
 
-def get_package_daily_usage(api_id: str, days: int) -> list:
-    """Per-day consumption of the monthly window, for the widget's heat map.
-
-    The last reading of each day stands for that day and the difference to the
-    previous day is what it burned; a drop means the allowance was renewed, so
-    that day is skipped rather than recorded as negative usage. The shape
-    matches the 2.x build's `daily_usage`.
-    """
+def get_package_daily_usage(api_id: str, days: int = 36, platform: str = "",
+                            preferred_window: str | None = None) -> list:
+    """Per-day consumption aggregated by positive reading deltas (matches Rust `daily_usage`)."""
     try:
         conn = _connect_package()
         cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+        _win, col = _pick_package_column(
+            conn, api_id, cutoff, platform=platform, preferred_window=preferred_window
+        )
         cur = conn.execute(
-            "SELECT timestamp, monthly_percent FROM package_history "
-            "WHERE api_id=? AND timestamp>=? AND monthly_percent IS NOT NULL "
+            f"SELECT timestamp, {col} FROM package_history "
+            f"WHERE api_id=? AND timestamp>=? AND {col} IS NOT NULL "
             "ORDER BY timestamp ASC",
             (api_id or "", cutoff),
         )
@@ -526,19 +636,171 @@ def get_package_daily_usage(api_id: str, days: int) -> list:
         log(f"Failed to read package daily usage: {e}")
         return []
 
-    last_per_day = {}
-    for ts, used in rows:
-        last_per_day[ts[:10]] = used  # rows are ordered; the last one wins
-
-    usage = []
+    day_totals: dict[str, float] = {}
     previous = None
-    for day in sorted(last_per_day):
+    for ts, used in rows:
+        if not ts or used is None:
+            continue
+        day = ts[:10]
         if previous is not None:
-            delta = last_per_day[day] - previous
-            if delta >= 0:
-                usage.append((day, round(delta, 2)))
-        previous = last_per_day[day]
-    return usage
+            rise = float(used) - float(previous)
+            if rise > 0.0:
+                day_totals[day] = day_totals.get(day, 0.0) + rise
+        previous = float(used)
+
+    return [(day, round(total, 2)) for day, total in sorted(day_totals.items()) if total > 0.0]
+
+
+def _date_in_month(year: int, month: int, day: int) -> date:
+    if month == 12:
+        next_first = date(year + 1, 1, 1)
+    else:
+        next_first = date(year, month + 1, 1)
+    last_day = (next_first - timedelta(days=1)).day
+    return date(year, month, min(day, last_day))
+
+
+def _cycle_start(today: date, billing_day: int) -> date:
+    bd = max(1, min(31, int(billing_day or 1)))
+    candidate = _date_in_month(today.year, today.month, bd)
+    if candidate <= today:
+        return candidate
+    if today.month == 1:
+        return _date_in_month(today.year - 1, 12, bd)
+    return _date_in_month(today.year, today.month - 1, bd)
+
+
+def _next_cycle_start(start: date, billing_day: int) -> date:
+    bd = max(1, min(31, int(billing_day or 1)))
+    if start.month == 12:
+        return _date_in_month(start.year + 1, 1, bd)
+    return _date_in_month(start.year, start.month + 1, bd)
+
+
+def resolve_billing_day(api_cfg: dict | None, package_data: dict | None,
+                        today: date | None = None) -> int:
+    """Resolve account billing day: explicit 1..31 -> monthly/total reset -> 1."""
+    if today is None:
+        today = date.today()
+    raw = (api_cfg or {}).get("billing_day")
+    if raw not in (None, ""):
+        try:
+            return max(1, min(31, int(raw)))
+        except (TypeError, ValueError):
+            pass
+    pkg = package_data or {}
+    for key in ("monthly", "total", "monthly_code"):
+        win = pkg.get(key)
+        if isinstance(win, dict):
+            sec = int(win.get("reset_in_sec") or 0)
+            if sec > 0:
+                return (today + timedelta(seconds=sec)).day
+    return 1
+
+
+def get_package_cycle_usages(api_id: str, platform: str = "", billing_day: int = 1,
+                             days: int = 180, today: date | None = None) -> dict:
+    """Split package usage history into billing cycles with zero-filled idle days."""
+    if today is None:
+        today = date.today()
+    bd = max(1, min(31, int(billing_day or 1)))
+    cutoff = (datetime.combine(today, datetime.min.time()) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+    unit = "percent"
+    win_name = "monthly"
+    rows = []
+
+    try:
+        conn = _connect_package()
+        win_name, col = _pick_package_column(conn, api_id, cutoff, platform=platform)
+        use_primary = False
+        try:
+            has_primary = conn.execute(
+                "SELECT 1 FROM package_history WHERE api_id=? AND timestamp>=? AND primary_used IS NOT NULL LIMIT 1",
+                (api_id or "", cutoff),
+            ).fetchone()
+            use_primary = bool(has_primary)
+        except sqlite3.OperationalError:
+            use_primary = False
+
+        if use_primary:
+            cur = conn.execute(
+                "SELECT timestamp, primary_used FROM package_history "
+                "WHERE api_id=? AND timestamp>=? AND primary_used IS NOT NULL ORDER BY timestamp ASC",
+                (api_id or "", cutoff),
+            )
+            rows = cur.fetchall()
+            if platform in ("command_code", "command_code_goat", "opencode_go"):
+                unit = "usd"
+            else:
+                unit = "credits"
+        else:
+            cur = conn.execute(
+                f"SELECT timestamp, {col} FROM package_history "
+                f"WHERE api_id=? AND timestamp>=? AND {col} IS NOT NULL ORDER BY timestamp ASC",
+                (api_id or "", cutoff),
+            )
+            rows = cur.fetchall()
+            unit = "percent"
+        conn.close()
+    except Exception as e:
+        log(f"Failed to read package cycle usages: {e}")
+        return {"window": win_name, "unit": unit, "cycles": []}
+
+    if len(rows) < 2:
+        return {"window": win_name, "unit": unit, "cycles": []}
+
+    daily_map: dict[date, float] = {}
+    seen_cycles: set[date] = set()
+    previous = None
+    for ts, val in rows:
+        if not ts or val is None:
+            continue
+        try:
+            d = date.fromisoformat(ts[:10])
+        except ValueError:
+            continue
+        fval = float(val)
+        if previous is not None:
+            rise = fval - previous
+            if rise > 0.0:
+                daily_map[d] = daily_map.get(d, 0.0) + rise
+        previous = fval
+        if d <= today:
+            seen_cycles.add(_cycle_start(d, bd))
+
+    if not seen_cycles:
+        return {"window": win_name, "unit": unit, "cycles": []}
+
+    current_start = _cycle_start(today, bd)
+    cursor = min(seen_cycles)
+    cycles = []
+    steps = 0
+    while cursor <= current_start and steps < 24:
+        steps += 1
+        if cursor in seen_cycles or cursor == current_start:
+            end = _next_cycle_start(cursor, bd) - timedelta(days=1)
+            visible_end = min(end, today)
+            if visible_end >= cursor:
+                days_out = []
+                total = 0.0
+                day = cursor
+                while day <= visible_end:
+                    used = daily_map.get(day, 0.0)
+                    total += used
+                    days_out.append({"date": day.isoformat(), "used": round(used, 2)})
+                    day += timedelta(days=1)
+                cycles.append({
+                    "start": cursor.isoformat(),
+                    "end": end.isoformat(),
+                    "total": round(total, 2),
+                    "days": days_out,
+                })
+        nxt = _next_cycle_start(cursor, bd)
+        if nxt <= cursor:
+            break
+        cursor = nxt
+
+    return {"window": win_name, "unit": unit, "cycles": cycles}
 
 
 def get_today_total_spend(api_id: str) -> tuple | None:
@@ -798,8 +1060,13 @@ def _get_consumption_rate_for_days(days=7, _interval_min=None, api_id: str | Non
         if len(rows) < 2:
             return None
 
-        parsed = [(datetime.strptime(r[0], "%Y-%m-%d %H:%M:%S"), r[1], r[2]) for r in rows]
-        currency = parsed[0][1]
+        currencies = {r[1] for r in rows}
+        target_cur = "CNY" if "CNY" in currencies else rows[0][1]
+        filtered = [r for r in rows if r[1] == target_cur]
+        if len(filtered) < 2:
+            return None
+        parsed = [(datetime.strptime(r[0], "%Y-%m-%d %H:%M:%S"), r[1], r[2]) for r in filtered]
+        currency = target_cur
         if _interval_min is None:
             _interval_min = int(load_config().get("interval_minutes", 10))
         m_sec = max(30, 2 * _interval_min) * 60
@@ -929,48 +1196,66 @@ def _slice_busy_intervals(parsed, m_sec):
 def _connect_package():
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(DB_FILE))
-    # Same WAL setting and index shapes as _connect() above.
     conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS package_history (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            api_id TEXT NOT NULL,
-            timestamp TEXT NOT NULL,
-            h5_percent REAL,
-            h5_reset INTEGER,
-            weekly_percent REAL,
-            weekly_reset INTEGER,
-            monthly_percent REAL,
-            monthly_reset INTEGER,
-            service_status TEXT
-        )
-    """)
-    # migrate: add service_status column if missing from older DB
-    try:
-        conn.execute("ALTER TABLE package_history ADD COLUMN service_status TEXT")
-    except sqlite3.OperationalError:
-        pass
-    for ddl in ("CREATE INDEX IF NOT EXISTS idx_package_api_ts ON package_history(api_id, timestamp)",
-                "CREATE INDEX IF NOT EXISTS idx_package_ts ON package_history(timestamp)"):
-        try:
-            conn.execute(ddl)
-        except sqlite3.OperationalError:
-            pass
-    conn.commit()
+    ver = conn.execute("PRAGMA user_version").fetchone()[0]
+    if ver < SCHEMA_VERSION:
+        _ensure_balance_schema(conn)
+        _ensure_package_schema(conn)
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        conn.commit()
     return conn
 
-def save_package_record(api_id: str, h5_percent: float | None, h5_reset: int | None, weekly_percent: float | None, weekly_reset: int | None, monthly_percent: float | None, monthly_reset: int | None, service_status: str | None = None):
+
+def save_package_record(
+    api_id: str,
+    h5_percent: float | None,
+    h5_reset: int | None,
+    weekly_percent: float | None,
+    weekly_reset: int | None,
+    monthly_percent: float | None,
+    monthly_reset: int | None,
+    service_status: str | None = None,
+    monthly_code_percent: float | None = None,
+    monthly_code_reset: int | None = None,
+    primary_used: float | None = None,
+    primary_cap: float | None = None,
+    timestamp: str | None = None,
+) -> bool:
+    """Insert one package record, skipping duplicates within the 120 s window."""
     try:
         conn = _connect_package()
-        ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        ts = timestamp or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        if _is_duplicate_reading(conn, "package_history", "api_id=?", (api_id,), ts):
+            conn.close()
+            return False
         conn.execute(
-            "INSERT INTO package_history (api_id, timestamp, h5_percent, h5_reset, weekly_percent, weekly_reset, monthly_percent, monthly_reset, service_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (api_id, ts, h5_percent, h5_reset, weekly_percent, weekly_reset, monthly_percent, monthly_reset, service_status),
+            "INSERT INTO package_history ("
+            "api_id, timestamp, h5_percent, h5_reset, weekly_percent, weekly_reset, "
+            "monthly_percent, monthly_reset, monthly_code_percent, monthly_code_reset, "
+            "primary_used, primary_cap, service_status"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                api_id,
+                ts,
+                h5_percent,
+                h5_reset,
+                weekly_percent,
+                weekly_reset,
+                monthly_percent,
+                monthly_reset,
+                monthly_code_percent,
+                monthly_code_reset,
+                primary_used,
+                primary_cap,
+                service_status,
+            ),
         )
         conn.commit()
         conn.close()
+        return True
     except Exception as e:
         log(f"Failed to save package record: {e}")
+        return False
 
 def get_package_history_page(limit: int = 100, offset: int = 0, api_id: str | None = None):
     try:

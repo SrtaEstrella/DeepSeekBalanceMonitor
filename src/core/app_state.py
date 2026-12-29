@@ -45,6 +45,12 @@ class AppState:
         # api_id -> (retry_at, consecutive failures). A failing account is
         # asked less often; a manual refresh clears the gates.
         self._backoff = {}
+        self.snapshot_revision = 0
+
+    def bump_revision(self) -> int:
+        with self._lock:
+            self.snapshot_revision += 1
+            return self.snapshot_revision
 
     @property
     def lang(self):
@@ -293,7 +299,7 @@ class AppState:
                 title = body = ""
                 if kind == "package":
                     pkg = data.get("package_data") or {}
-                    mp = pkg.get("total") or pkg.get("monthly") or pkg.get("weekly") or pkg.get("5h") or pkg.get("rolling")
+                    mp = pkg.get("total") or pkg.get("monthly") or pkg.get("monthly_code") or pkg.get("weekly") or pkg.get("5h") or pkg.get("rolling")
                     if mp:
                         remaining = mp.get("percent_remaining", 100 - mp.get("usage_percent", 0))
                         if remaining < line:

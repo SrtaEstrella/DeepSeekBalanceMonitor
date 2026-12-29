@@ -3,7 +3,7 @@ name: Build
 on:
   pull_request:
   push:
-    branches: ["main"]
+    branches: ["main", "legacy"]
     tags: ["v[0-9]*"]
   workflow_dispatch:
 
@@ -19,12 +19,13 @@ jobs:
           python-version: "3.10"
 
       - name: Install test dependencies
-        run: pip install cryptography
+        run: pip install Pillow cryptography
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
 
   release:
+    needs: test
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     permissions:
@@ -46,6 +47,64 @@ jobs:
       - name: Install dependencies
         run: pip install pystray Pillow cryptography pyinstaller
 
+      - name: Windows UI smoke test (real Tk + Pillow)
+        shell: pwsh
+        env:
+          APPDATA: ${{ runner.temp }}\dsmon_ui_smoke
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
+          @'
+          import os
+          import shutil
+          import tkinter as tk
+          from src.core.app_state import AppState
+          from src.core.config import DEFAULT_CONFIG
+          from src.ui import icons
+          from src.ui.overview_frame import OverviewFrame
+          from src.ui.manage_frame import ManageFrame
+          from src.ui.history_dialog import HistoryFrame
+          from src.ui.settings_dialog import SettingsFrame
+          from src.ui.icon_renderer import create_icon_image
+
+          root = tk.Tk()
+          root.withdraw()
+          try:
+              app = AppState()
+              app.config = {**DEFAULT_CONFIG, "apis": [], "language": "zh"}
+              app._tk_root = root
+
+              for name in icons.ICON_NAMES:
+                  ico = icons.get_icon(name, 14, "#37474f")
+                  assert ico is not None, f"icon {name} returned None"
+
+              ov = OverviewFrame(root, app)
+              ov.refresh()
+              mg = ManageFrame(root, app)
+              mg.on_show()
+              mg.refresh()
+              mg.select_api("nonexistent")
+              mg.mgmt._open_form(mode="add")
+              root.update_idletasks()
+              for child in root.winfo_children():
+                  if isinstance(child, tk.Toplevel):
+                      child.destroy()
+
+              hist = HistoryFrame(root, app)
+              hist.refresh_api_selector()
+              sett = SettingsFrame(root, app)
+              sett.on_show()
+              sett.refresh()
+
+              img = create_icon_image(app)
+              assert img.size == (256, 256), f"unexpected tray icon size: {img.size}"
+              root.update_idletasks()
+              print("Windows UI smoke test OK")
+          finally:
+              root.destroy()
+              shutil.rmtree(os.environ["APPDATA"], ignore_errors=True)
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Build EXE
         run: |
           pyinstaller --onefile --windowed --noconsole `
@@ -53,10 +112,17 @@ jobs:
             --icon assets/app.ico `
             --paths . `
             --add-data "assets/app.ico`;." `
+            --hidden-import=src.platforms.mimo `
+            --hidden-import=src.ui.icons `
             --version-file scripts/version_info.txt `
             --clean `
             --log-level INFO `
             main.py
+
+      - name: Verify EXE bundle
+        shell: pwsh
+        run: |
+          python -c "import subprocess, sys; out = subprocess.check_output(['pyi-archive_viewer', '-b', '-r', 'dist/DeepSeekBalanceMonitor.exe'], text=True); required = ['src.tray_app', 'src.ui.overview_frame', 'src.ui.api_management_frame', 'src.platforms.mimo', 'src.ui.icons', 'pystray', 'cryptography']; missing = [m for m in required if m not in out]; print('Bundle check required:', required); sys.exit(f'Missing modules in EXE: {missing}') if missing else print('Bundle check OK')"
 
       - name: Upload unsigned artifact (SignPath)
         id: upload-unsigned
@@ -95,9 +161,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $assets = @(Get-Item dist/DeepSeekBalanceMonitor.exe)
+          $isPrerelease = $env:GITHUB_REF_NAME -match '-'
+          $notes = @"
+          Python build ($env:GITHUB_REF_NAME).
+
+          - Syncs upstream Python v2.4.2 and Rust 2.x improvements from v2.4.2 through v2.5.1 (10 families / 23 selectable platforms, HTTP hardening, atomic config & backup, schema v2, 120s dedup, cycle charts with manual billing day, widget drag-reorder, and 18964 server hardening).
+          - Rust 2.x stable releases & dsmon2-widget: https://github.com/wenyinos/DeepSeekBalanceMonitor/releases/latest
+          "@
           gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:GITHUB_REF_NAME $assets --clobber --repo $env:GITHUB_REPOSITORY
+            if ($isPrerelease) {
+              gh release edit $env:GITHUB_REF_NAME --prerelease --notes $notes --repo $env:GITHUB_REPOSITORY
+            }
           } else {
-            gh release create $env:GITHUB_REF_NAME $assets --title $env:GITHUB_REF_NAME --notes "Python build." --repo $env:GITHUB_REPOSITORY
+            if ($isPrerelease) {
+              gh release create $env:GITHUB_REF_NAME $assets --title $env:GITHUB_REF_NAME --notes $notes --prerelease --repo $env:GITHUB_REPOSITORY
+            } else {
+              gh release create $env:GITHUB_REF_NAME $assets --title $env:GITHUB_REF_NAME --generate-notes --repo $env:GITHUB_REPOSITORY
+            }
           }

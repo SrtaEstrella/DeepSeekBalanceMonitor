@@ -21,22 +21,22 @@
 
 ## 当前版本亮点
 
-- OpenCode Go 精确额度（Python v2.4.1）：优先读取 Console 的 Go 状态接口（`/console/api/go/status`）的 `usedMicroCents` / `limitMicroCents`，5 小时、每周、每月百分比保留小数；接口不可用时回退公开接口的整数，不再对 OpenCode Go 做本地推算。
-- 华为云码道 CodeArts（Python v2.4.1）：填写 AK/SK（冒号分隔），本机用 `SDK-HMAC-SHA256` 签名直连统计接口，概览页显示总积分、基础包、按需包与赠送包；总积分参与套餐低额告警。
-- 账户化可用性（Python v2.4.0）：新增「概览」页（每个账户一张卡，套餐的 5h/周/月窗口明细直接展示在卡内）；每个账户可设独立告警线、月预算与告警开关；安静时段内所有通知静默；密钥可在保存前测试，并拒绝重复使用；失败账户按指数退避重试，连续 3 次失败提醒一次；设置页支持一键备份与下次启动恢复。
+- **Python v2.4.2**：移除 Rainmeter 支持（`rainmeter-widget/`、17654 服务、脚本与 CI）；「订阅」并入「概览」卡片；新增「自定义告警线」开关、首选账户月预算提醒、内容自适应 API 表单与账单周期本地化、默认「过快」托盘色加深、失败 tab builder 不再后台无限重试。
+- **Python v2.4.1**：OpenCode Go 优先读取 Console 的 Go 状态接口（`/console/api/go/status`）的 `usedMicroCents` / `limitMicroCents`，不可用时回退公开接口整数；华为云码道 CodeArts 支持本地 `SDK-HMAC-SHA256` 签名直连积分统计，显示总积分、基础包、按需包与赠送包。
+
+<details>
+<summary>展开更早版本特性（v2.4.0 及之前）</summary>
+
+- 账户化可用性（Python v2.4.0）：新增「概览」页（每个账户一张卡，套餐的 5h/周/月窗口明细直接展示在卡内）；每个账户可设独立告警线、月预算与告警开关；安静时段；密钥测试与查重；指数退避重试；一键备份与恢复。
 - 小工具契约升级到 v3：`platforms[]` 带 `account_id`、`account_name` 与每账户自己的 `today_spend`，并可在账户设置里隐藏某个账户。Rust 2.x 的 `dsmon2-widget` 可直接连接本版。
 - DeepSeek 服务状态改为双源解析：官方状态页 `status.deepseek.com` 优先，失败回退 FlashDuty 后端主机；并修正了「异常状态永不报告」的问题（旧源实为 FlashDuty 自家状态页）。
 - 余额与统计口径（Python v2.4.0）：负的分量按 0 处理、总额由钳后分量重算（赠送余额不再被负充值抵消）；消耗速率与预计可用改读总额列，预计可用基数按 0 钳制。
 - 加固与性能（Python v2.4.0）：本地状态接口不再向浏览器开放；重复启动被拒；配置文件无法解析时先备份为 `config.json.corrupt`；导出路径展开 `~`/`%VAR%`；额度百分比钳制到 0–100；首次打开主界面不再卡顿。
 - 自定义图标样式：5 套预置配色、自定义 hex 颜色和图标描边开关。
-- 历史记录页：分页余额记录、交互式趋势图和消耗速率分析。
-- CSV 导出支持配置保存路径。
-- 余额通知和历史页显示忙时消耗速率（过滤闲时/平直段）与预计可用时间。
-- 支持 HTTP 代理。
-- 余额详情通知使用 emoji 前缀和相对上次查询时间。
-- Demo 模式无需真实 Key 即可测试：Py-Win/Py-Mac 提供开发者面板。
-- API Key 加密存储：Py-Win 使用 Fernet + SQLite，Py-Mac 使用 Keychain。
-- OpenCode Go / CodeArts / Command Code / GLM / MiniMax 额度：在「管理」页添加对应平台后，看板与概览页展示各自窗口的用量。
+- 历史记录页：分页余额记录、交互式趋势图和消耗速率分析；CSV 导出支持配置保存路径。
+- 支持 HTTP 代理、Demo 模式（`--demo`）、API Key 加密存储（Py-Win: Fernet + SQLite，Py-Mac: Keychain）。
+
+</details>
 
 ## 功能
 

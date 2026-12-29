@@ -6,42 +6,65 @@ import re
 import urllib.request
 import urllib.error
 
-from src.platforms._http import install_proxy, http_get_json
+from src.platforms._http import (
+    clean_header_token,
+    http_get_json,
+    http_get_text,
+    install_proxy,
+    json_f64,
+    sanitize_message,
+    HTML_BODY_LIMIT,
+)
 
 
-def fetch_balance(api_key: str) -> dict:
+def fetch_balance(api_key: str, http_proxy: str = "") -> dict:
     """Query balance. Returns dict with 'is_available' and 'all_balances'.
 
     Raises PermissionError on 401, ValueError on empty payload,
     URLError/HTTPError on other failures.
     """
+    token = clean_header_token(api_key)
     headers = {
-        "Authorization": f"Bearer {api_key}",
+        "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
     }
     try:
-        data = http_get_json("https://api.deepseek.com/user/balance", headers=headers)
+        data = http_get_json(
+            "https://api.deepseek.com/user/balance",
+            headers=headers,
+            proxy_url=http_proxy,
+        )
     except urllib.error.HTTPError as e:
         if e.code == 401:
             raise PermissionError("Invalid API key (401)")
         raise
-    if not data.get("balance_infos"):
+    if not isinstance(data, dict) or not data.get("balance_infos"):
         raise ValueError("No balance information returned")
 
     all_balances = {}
     for info in data.get("balance_infos", []):
+        if not isinstance(info, dict):
+            continue
         code = info.get("currency", "CNY")
         # A negative bucket is NOT usable balance: clamp each at 0 and derive
         # the total from the CLAMPED buckets. topped -0.10 + granted 6.00 is
         # 6.00 usable, not the API's raw sum of 5.90 — the display, the history
         # rows and the consumption-rate statistics must all agree on that.
-        granted = max(0.0, float(info.get("granted_balance", 0) or 0))
-        topped = max(0.0, float(info.get("topped_up_balance", 0) or 0))
+        granted_raw = json_f64(info.get("granted_balance", 0))
+        topped_raw = json_f64(info.get("topped_up_balance", 0))
+        granted = max(0.0, granted_raw if granted_raw is not None else 0.0)
+        topped = max(0.0, topped_raw if topped_raw is not None else 0.0)
         all_balances[code] = {
             "total_balance": granted + topped,
             "granted_balance": granted,
             "topped_up_balance": topped,
         }
+    if not all_balances:
+        raise ValueError("No balance information returned")
+    # Drop zero-balance empty wallets when another currency has positive funds,
+    # preventing a pure USD account from being shadowed by CNY=0.
+    if any(b["total_balance"] > 0.0 for b in all_balances.values()):
+        all_balances = {k: v for k, v in all_balances.items() if v["total_balance"] > 0.0}
     return {
         "is_available": data.get("is_available", True),
         "all_balances": all_balances,
@@ -202,7 +225,7 @@ def parse_status_page(html: str):
     return {"indicator": indicator, "api_operational": indicator == "none"}
 
 
-def fetch_service_status():
+def fetch_service_status(http_proxy: str = ""):
     """Fetch DeepSeek API service status from the FlashDuty status page.
 
     Tries the canonical domain, then FlashDuty's backend host.
@@ -211,9 +234,21 @@ def fetch_service_status():
     """
     for url in STATUS_URLS:
         try:
-            req = urllib.request.Request(url, headers=_STATUS_UA)
-            with urllib.request.urlopen(req, timeout=_STATUS_TIMEOUT) as resp:
-                html = resp.read().decode("utf-8", "replace")
+            if http_proxy:
+                html = http_get_text(
+                    url,
+                    headers=_STATUS_UA,
+                    timeout=_STATUS_TIMEOUT,
+                    proxy_url=http_proxy,
+                    max_bytes=HTML_BODY_LIMIT,
+                )
+            else:
+                req = urllib.request.Request(url, headers=_STATUS_UA)
+                with urllib.request.urlopen(req, timeout=_STATUS_TIMEOUT) as resp:
+                    raw = resp.read(HTML_BODY_LIMIT + 1)
+                    if len(raw) > HTML_BODY_LIMIT:
+                        continue
+                    html = raw.decode("utf-8", "replace")
         except Exception:
             continue
         parsed = parse_status_page(html)

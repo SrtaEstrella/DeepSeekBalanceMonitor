@@ -1,14 +1,14 @@
-"""
-Platform registry — defines supported platforms, their default mode,
+"""Platform registry — defines supported platforms, their default mode,
 credential fields, and fetch logic.
 
-To add a new platform:
-  1. Add an entry to PLATFORMS dict below
-  2. If payg: implement fetch in tray_app's _fetch_payg API
-  3. If package: implement fetch in tray_app's _fetch_package API
-  4. Add i18n keys to config.py _T
+Aligned with Rust 2.x v2.5.1 (10 families, 23 selectable entries plus
+`command_code_goat` kept as a hidden compatibility alias).
 """
 from dataclasses import dataclass, field
+
+
+PRIMARY_WINDOW_ORDER = ("total", "monthly", "monthly_code", "weekly", "5h")
+
 
 @dataclass
 class PlatformMeta:
@@ -20,23 +20,20 @@ class PlatformMeta:
     cred_fields: list = field(default_factory=list)
     console_url: str = ""
     # Package-specific: which windows to display
-    # "5h"=rolling, "weekly", "monthly"
     package_windows: list = field(default_factory=lambda: ["5h", "weekly", "monthly"])
-    # Fallback billing window when api.billing_period is UNSET. Whatever the
-    # user explicitly configured is always taken verbatim (platform has no
-    # say over it); this only answers "what if unset" — None derives from
-    # package_windows[-1] via default_billing_period_for().
     default_billing_period: str | None = None
-    # Absolute window pool sizes (credits/$) for the interpolation model:
-    # lets a finest-window consumption rate place the fractional part of a
-    # coarse window's integer remaining% (see storage.get_refined_remaining_series).
-    # None → no refinement (fall back to the raw integer value).
     window_pools: dict | None = None
-    # The API reports exact percentages (OpenCode Go's Console meters), so
-    # storage's interpolation must not replace them with an estimate.
     precise_windows: bool = False
-    # Does this platform have a status page? (affects history table status column)
     has_status_page: bool = False
+    # Kept for old configs only; hidden from new-account platform pickers.
+    hidden_in_picker: bool = False
+
+    def primary_window(self) -> str | None:
+        """Primary quota window matching Rust `PlatformMeta::primary_window`."""
+        for win in PRIMARY_WINDOW_ORDER:
+            if win in self.package_windows:
+                return win
+        return self.package_windows[0] if self.package_windows else None
 
 
 PLATFORMS = {
@@ -60,6 +57,32 @@ PLATFORMS = {
         precise_windows=True,
         has_status_page=False,
     ),
+    "command_code": PlatformMeta(
+        key="command_code",
+        display_name="Command Code",
+        default_mode="package",
+        supports_payg=False,
+        supports_package=True,
+        console_url="https://commandcode.ai",
+        package_windows=["5h", "weekly", "monthly"],
+        default_billing_period="monthly",
+        precise_windows=True,
+        has_status_page=False,
+    ),
+    # Legacy alias kept so older configs transparently route to the 4-step client.
+    "command_code_goat": PlatformMeta(
+        key="command_code_goat",
+        display_name="Command Code GOAT",
+        default_mode="package",
+        supports_payg=False,
+        supports_package=True,
+        console_url="https://commandcode.ai",
+        package_windows=["5h", "weekly", "monthly"],
+        default_billing_period="monthly",
+        precise_windows=True,
+        has_status_page=False,
+        hidden_in_picker=True,
+    ),
     "codearts": PlatformMeta(
         key="codearts",
         display_name="Huawei CodeArts",
@@ -70,6 +93,90 @@ PLATFORMS = {
         package_windows=["total", "basic", "on_demand", "bonus"],
         default_billing_period="total",
         precise_windows=True,
+        has_status_page=False,
+    ),
+    "glm_coding_cn": PlatformMeta(
+        key="glm_coding_cn",
+        display_name="GLM Coding Plan (CN)",
+        default_mode="package",
+        supports_payg=False,
+        supports_package=True,
+        console_url="https://open.bigmodel.cn",
+        package_windows=["5h", "weekly", "monthly"],
+        default_billing_period="weekly",
+        has_status_page=False,
+    ),
+    "glm_coding_global": PlatformMeta(
+        key="glm_coding_global",
+        display_name="GLM Coding Plan (Global)",
+        default_mode="package",
+        supports_payg=False,
+        supports_package=True,
+        console_url="https://z.ai",
+        package_windows=["5h", "weekly", "monthly"],
+        default_billing_period="weekly",
+        has_status_page=False,
+    ),
+    "glm_payg_cn": PlatformMeta(
+        key="glm_payg_cn",
+        display_name="GLM Balance (CN)",
+        default_mode="payg",
+        supports_payg=True,
+        supports_package=False,
+        package_windows=[],
+        console_url="https://open.bigmodel.cn",
+        has_status_page=False,
+    ),
+    "glm_payg_global": PlatformMeta(
+        key="glm_payg_global",
+        display_name="GLM Balance (Global)",
+        default_mode="payg",
+        supports_payg=True,
+        supports_package=False,
+        package_windows=[],
+        console_url="https://z.ai",
+        has_status_page=False,
+    ),
+    "kimi_token_cn": PlatformMeta(
+        key="kimi_token_cn",
+        display_name="Kimi (CN)",
+        default_mode="payg",
+        supports_payg=True,
+        supports_package=False,
+        package_windows=[],
+        has_status_page=False,
+        console_url="https://platform.moonshot.cn",
+    ),
+    "kimi_token_global": PlatformMeta(
+        key="kimi_token_global",
+        display_name="Kimi (Global)",
+        default_mode="payg",
+        supports_payg=True,
+        supports_package=False,
+        package_windows=[],
+        has_status_page=False,
+        console_url="https://platform.moonshot.ai",
+    ),
+    "kimi_coding_cn": PlatformMeta(
+        key="kimi_coding_cn",
+        display_name="Kimi For Coding (CN)",
+        default_mode="package",
+        supports_payg=False,
+        supports_package=True,
+        package_windows=["5h", "weekly", "monthly", "monthly_code"],
+        default_billing_period="monthly",
+        console_url="https://www.kimi.com/code/console",
+        has_status_page=False,
+    ),
+    "kimi_coding_global": PlatformMeta(
+        key="kimi_coding_global",
+        display_name="Kimi For Coding (Global)",
+        default_mode="package",
+        supports_payg=False,
+        supports_package=True,
+        package_windows=["5h", "weekly", "monthly", "monthly_code"],
+        default_billing_period="monthly",
+        console_url="https://www.kimi.ai/code/console",
         has_status_page=False,
     ),
     "minimax_token_cn": PlatformMeta(
@@ -112,28 +219,6 @@ PLATFORMS = {
         package_windows=["5h", "weekly"],
         has_status_page=True,
     ),
-    # Kimi (Moonshot) — payg, balance via /v1/users/me/balance
-    "kimi_token_cn": PlatformMeta(
-        key="kimi_token_cn",
-        display_name="Kimi (CN)",
-        default_mode="payg",
-        supports_payg=True,
-        supports_package=False,
-        package_windows=[],
-        has_status_page=False,
-        console_url="https://platform.kimi.com",
-    ),
-        "kimi_token_global": PlatformMeta(
-        key="kimi_token_global",
-        display_name="Kimi (Global)",
-        default_mode="payg",
-        supports_payg=True,
-        supports_package=False,
-        package_windows=[],
-        has_status_page=False,
-        console_url="https://platform.kimi.ai",
-    ),
-    # StepFun (阶跃星辰) — payg only; balance via /v1/accounts
     "stepfun_token_cn": PlatformMeta(
         key="stepfun_token_cn",
         display_name="StepFun (CN)",
@@ -141,8 +226,8 @@ PLATFORMS = {
         supports_payg=True,
         supports_package=False,
         package_windows=[],
-        has_status_page=False,
         console_url="https://platform.stepfun.com",
+        has_status_page=False,
     ),
     "stepfun_token_global": PlatformMeta(
         key="stepfun_token_global",
@@ -151,58 +236,55 @@ PLATFORMS = {
         supports_payg=True,
         supports_package=False,
         package_windows=[],
-        has_status_page=False,
         console_url="https://platform.stepfun.ai",
+        has_status_page=False,
     ),
-    # Command Code — the plan tier (and monthly pool) is inferred from the
-    # API's rolling window caps, so both entries can show all three windows.
-    "command_code": PlatformMeta(
-        key="command_code",
-        display_name="Command Code",
+    "stepfun_plan_cn": PlatformMeta(
+        key="stepfun_plan_cn",
+        display_name="StepFun Step Plan (CN)",
         default_mode="package",
         supports_payg=False,
         supports_package=True,
-        console_url="https://commandcode.ai",
-        package_windows=["5h", "weekly", "monthly"],
-        default_billing_period="weekly",
+        package_windows=["5h", "weekly", "total"],
+        default_billing_period="total",
+        precise_windows=True,
+        console_url="https://platform.stepfun.com",
         has_status_page=False,
     ),
-    "command_code_goat": PlatformMeta(
-        key="command_code_goat",
-        display_name="Command Code GOAT",
+    "stepfun_plan_global": PlatformMeta(
+        key="stepfun_plan_global",
+        display_name="StepFun Step Plan (Global)",
         default_mode="package",
         supports_payg=False,
         supports_package=True,
-        console_url="https://commandcode.ai",
-        package_windows=["5h", "weekly", "monthly"],
-        default_billing_period="monthly",
-        window_pools={"5h": 14.0, "weekly": 35.0, "monthly": 70.0},
+        package_windows=["5h", "weekly", "total"],
+        default_billing_period="total",
+        precise_windows=True,
+        console_url="https://platform.stepfun.ai",
         has_status_page=False,
     ),
-    # GLM Coding Plan — 5h + weekly token windows, monthly MCP call count
-    "glm_coding_cn": PlatformMeta(
-        key="glm_coding_cn",
-        display_name="GLM Coding Plan (CN)",
+    "mimo": PlatformMeta(
+        key="mimo",
+        display_name="Xiaomi MiMo",
+        default_mode="payg",
+        supports_payg=True,
+        supports_package=False,
+        package_windows=[],
+        console_url="https://platform.xiaomimimo.com/#/console/api-keys",
+        has_status_page=False,
+    ),
+    "mimo_token_plan": PlatformMeta(
+        key="mimo_token_plan",
+        display_name="Xiaomi MiMo Token Plan",
         default_mode="package",
         supports_payg=False,
         supports_package=True,
-        console_url="https://open.bigmodel.cn",
-        package_windows=["5h", "weekly", "monthly"],
-        default_billing_period="weekly",
+        package_windows=["total"],
+        default_billing_period="total",
+        precise_windows=True,
+        console_url="https://platform.xiaomimimo.com/#/console/plan-manage",
         has_status_page=False,
     ),
-    "glm_coding_global": PlatformMeta(
-        key="glm_coding_global",
-        display_name="GLM Coding Plan (Global)",
-        default_mode="package",
-        supports_payg=False,
-        supports_package=True,
-        console_url="https://z.ai",
-        package_windows=["5h", "weekly", "monthly"],
-        default_billing_period="weekly",
-        has_status_page=False,
-    ),
-    # OpenRouter — USD payg; account credits via /credits, key cap via /key
     "openrouter": PlatformMeta(
         key="openrouter",
         display_name="OpenRouter",
@@ -211,20 +293,32 @@ PLATFORMS = {
         supports_package=False,
         package_windows=[],
         has_status_page=False,
-        console_url="https://openrouter.ai",
+        console_url="https://openrouter.ai/settings/keys",
     ),
 }
+
+
+def default_currency(key: str) -> str:
+    """Default display currency for pay-as-you-go platforms."""
+    if key in ("kimi_token_global", "stepfun_token_global", "glm_payg_global", "openrouter"):
+        return "USD"
+    return "CNY"
+
 
 def get_platform(key: str) -> PlatformMeta | None:
     return PLATFORMS.get(key)
 
+
 def get_all_platforms() -> list[PlatformMeta]:
     return list(PLATFORMS.values())
 
+
+def get_selectable_platforms() -> list[PlatformMeta]:
+    """Platforms shown in add-account pickers (excludes hidden compatibility aliases)."""
+    return [meta for meta in PLATFORMS.values() if not meta.hidden_in_picker]
+
+
 def default_billing_period_for(pmeta: PlatformMeta | None) -> str:
-    """Fallback billing window for a platform when api.billing_period is UNSET:
-    explicit override if configured, else the last window in package_windows,
-    else 'monthly'. User-configured billing_period always wins over this."""
     if pmeta is None:
         return "monthly"
     if pmeta.default_billing_period:
@@ -233,17 +327,19 @@ def default_billing_period_for(pmeta: PlatformMeta | None) -> str:
         return pmeta.package_windows[-1]
     return "monthly"
 
-# billing_period → package_history column
+
+# billing_period / window key -> package_history column
 BILLING_COL_MAP = {
     "5h": "h5_percent",
     "weekly": "weekly_percent",
     "monthly": "monthly_percent",
-    # CodeArts has no rolling windows; its buckets share the three existing
-    # history columns. The bonus bucket has no historical column.
+    "monthly_code": "monthly_code_percent",
+    # Credit pools share monthly_percent when stored as the primary bucket.
     "total": "monthly_percent",
     "basic": "h5_percent",
     "on_demand": "weekly_percent",
 }
+
 
 def billing_col(billing_period: str | None, default: str = "monthly_percent") -> str:
     return BILLING_COL_MAP.get(billing_period or "", default)

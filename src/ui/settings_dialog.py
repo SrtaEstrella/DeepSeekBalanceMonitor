@@ -108,7 +108,7 @@ class SettingsFrame(ttk.Frame):
         ttk.Checkbutton(quiet_row, text=T("quiet_hours_label", lang),
                         variable=quiet_var).pack(side="left")
         quiet_start_var = tk.IntVar(value=self.app.config.get("quiet_hours_start", 23))
-        quiet_end_var = tk.IntVar(value=self.app.config.get("quiet_hours_end", 7))
+        quiet_end_var = tk.IntVar(value=self.app.config.get("quiet_hours_end", 8))
         ttk.Spinbox(quiet_row, from_=0, to=23, textvariable=quiet_start_var, width=4).pack(side="left", padx=(6, 0))
         ttk.Label(quiet_row, text="–").pack(side="left", padx=2)
         ttk.Spinbox(quiet_row, from_=0, to=23, textvariable=quiet_end_var, width=4).pack(side="left")
@@ -229,15 +229,20 @@ class SettingsFrame(ttk.Frame):
         ret_row.winfo_children()[-1].bind("<Button-1>", lambda e: _open_log())
 
         # backup / restore — one folder per click, restored on the next start
-        backup_row = ttk.Frame(scroll_frame); backup_row.pack(fill="x", pady=(0, 8))
+        backup_row = ttk.Frame(scroll_frame); backup_row.pack(fill="x", pady=(0, 6))
         backup_status = tk.StringVar(value="")
+        backup_msg_label = ttk.Label(scroll_frame, textvariable=backup_status, foreground="#555", wraplength=540)
         def _do_backup():
             try:
                 from src.core.backup import backup_now
                 target = backup_now()
                 backup_status.set(T("backup_done", lang, path=str(target)))
+                backup_msg_label.configure(foreground="#2e7d32")
+                backup_msg_label.pack(anchor="w", pady=(0, 6), after=backup_row)
             except Exception as e:
                 backup_status.set(T("backup_failed", lang, error=str(e)))
+                backup_msg_label.configure(foreground="#b3261e")
+                backup_msg_label.pack(anchor="w", pady=(0, 6), after=backup_row)
         def _do_restore():
             from src.core.paths import CONFIG_DIR
             start = CONFIG_DIR / "backups"
@@ -248,11 +253,14 @@ class SettingsFrame(ttk.Frame):
                 from src.core.backup import request_restore
                 request_restore(chosen)
                 backup_status.set(T("restore_pending", lang))
+                backup_msg_label.configure(foreground="#1a5fb4")
+                backup_msg_label.pack(anchor="w", pady=(0, 6), after=backup_row)
             except Exception as e:
                 backup_status.set(T("backup_failed", lang, error=str(e)))
+                backup_msg_label.configure(foreground="#b3261e")
+                backup_msg_label.pack(anchor="w", pady=(0, 6), after=backup_row)
         ttk.Button(backup_row, text=T("backup_now", lang), command=_do_backup).pack(side="left")
         ttk.Button(backup_row, text=T("restore_btn", lang), command=_do_restore).pack(side="left", padx=(6, 0))
-        ttk.Label(backup_row, textvariable=backup_status, foreground="#666").pack(side="left", padx=(8, 0))
 
         # export path — one line
         exp_row=ttk.Frame(scroll_frame); exp_row.pack(fill="x", pady=(0, 8))
@@ -291,7 +299,7 @@ class SettingsFrame(ttk.Frame):
             lbl.bind("<Button-1>", lambda e: webbrowser.open(url))
             return lbl
         ver_row = ttk.Frame(scroll_frame); ver_row.pack(fill="x")
-        ttk.Label(ver_row, text="v2.4.2",
+        ttk.Label(ver_row, text="v2.5.1",
                   foreground="gray").pack(side="left")
         _make_link(ver_row, "GitHub",
                    "https://github.com/SrtaEstrella/DeepSeekBalanceMonitor").pack(side="left", padx=(10, 0))

@@ -59,7 +59,8 @@ DEFAULT_CONFIG = {
     # whatever was pending.
     "quiet_hours_enabled": False,
     "quiet_hours_start": 23,
-    "quiet_hours_end": 7,
+    "quiet_hours_end": 8,
+    "widget_order": [],
 }
 
 # ─── i18n ─────────────────────────────────────────────────────────
@@ -215,6 +216,7 @@ _T = {
         "win_5h":            "5h滚动",
         "win_weekly":        "周余量",
         "win_monthly":       "月余量",
+        "win_monthly_code":  "月编程",
         "win_total":         "总积分",
         "win_basic":         "基础包",
         "win_on_demand":     "按需包",
@@ -226,6 +228,7 @@ _T = {
         "col_5h":            "5h 余额%",
         "col_weekly":        "周余额%",
         "col_monthly":       "月余额%",
+        "col_monthly_code":  "月编程剩余%",
         "col_total":         "总积分剩余%",
         "col_basic":         "基础包剩余%",
         "col_on_demand":     "按需包剩余%",
@@ -281,6 +284,38 @@ _T = {
         "failure_alert_msg":   "已连续失败 {count} 次，将在后台退避重试。",
         "forecast_line":     "📉 按当前速度，约 {span}后跌破账户线",
         "budget_line":       "💰 本月已支出 {spent} / 预算 {budget}，预计月末 {projected}",
+        # v2.5 — guide, billing day, cycle charts, widget order, clean labels
+        "tab_overview":      "总览",
+        "tab_manage":        "账户与管理",
+        "tab_dashboard":     "看板",
+        "tab_settings":      "设置",
+        "tab_dev":           "开发者",
+        "refresh_btn":       "刷新",
+        "console_btn":       "控制台",
+        "guide_title":       "快速配置（3 步开始监控）",
+        "guide_step_1":      "1. 点击「添加账户」，选择平台并打开官方控制台获取 API Key。",
+        "guide_step_2":      "2. 粘贴密钥并点击「测试」，确认可用后再保存。",
+        "guide_step_3":      "3. 保存后自动同步到总览页与桌面小工具（18964）。",
+        "billing_day_label": "到期日",
+        "billing_day_auto":  "自动",
+        "billing_day_hint":  "每月重置日（1–31，留空按 API 推算）",
+        "billing_day_error": "到期日需为 1–31 的整数（或留空）。",
+        "cycle_view_days":   "本周期",
+        "cycle_view_all":    "各周期",
+        "cycle_total":       "合计 {value}",
+        "cycle_empty":       "读数不足，运行一段时间后自动绘制",
+        "cycle_unit_credits": "积分",
+        "cycle_unit_usd":    "USD",
+        "cycle_unit_percent": "%",
+        "remaining_credits": "剩余：{remain} / {cap}",
+        "widget_order_title": "桌面小工具卡片顺序",
+        "widget_order_hint":  "拖动左侧把手或点击上下箭头调整顺序，跨类型混排并即时同步到小工具。",
+        "widget_order_empty": "暂无可显示在小工具中的已配置账户。",
+        "move_up_tip":       "上移",
+        "move_down_tip":     "下移",
+        "mode_payg_badge":   "按量",
+        "mode_package_badge": "套餐",
+        "key_duplicate_inline": "密钥与已有账户「{name}」重复，请更换。",
     },
     "en": {
         "total_balance":    "Total balance",
@@ -433,6 +468,7 @@ _T = {
         "win_5h":            "5h rolling",
         "win_weekly":        "Weekly rem",
         "win_monthly":       "Monthly rem",
+        "win_monthly_code":  "Code (Mo)",
         "win_total":         "Total credits",
         "win_basic":         "Basic",
         "win_on_demand":     "On-demand",
@@ -444,6 +480,7 @@ _T = {
         "col_5h":            "5h Remaining%",
         "col_weekly":        "Weekly Remaining%",
         "col_monthly":       "Monthly Remaining%",
+        "col_monthly_code":  "Code (Mo) %",
         "col_total":         "Total credits %",
         "col_basic":         "Basic %",
         "col_on_demand":     "On-demand %",
@@ -499,6 +536,38 @@ _T = {
         "failure_alert_msg":   "{count} consecutive failures; retrying with backoff.",
         "forecast_line":     "📉 At this rate, the line in {span}",
         "budget_line":       "💰 This month {spent} / budget {budget}, projected {projected}",
+        # v2.5 — guide, billing day, cycle charts, widget order, clean labels
+        "tab_overview":      "Overview",
+        "tab_manage":        "Accounts",
+        "tab_dashboard":     "Dashboard",
+        "tab_settings":      "Settings",
+        "tab_dev":           "Dev Tools",
+        "refresh_btn":       "Refresh",
+        "console_btn":       "Console",
+        "guide_title":       "Quick setup (3 steps)",
+        "guide_step_1":      "1. Click Add, pick a platform, and open its official console for a key.",
+        "guide_step_2":      "2. Paste the key and click Test to confirm it works.",
+        "guide_step_3":      "3. Save — data syncs to Overview and the desktop widget.",
+        "billing_day_label": "Reset day",
+        "billing_day_auto":  "Auto",
+        "billing_day_hint":  "Monthly reset day (1–31, blank = infer from API)",
+        "billing_day_error": "Reset day must be an integer 1–31 (or blank).",
+        "cycle_view_days":   "This cycle",
+        "cycle_view_all":    "All cycles",
+        "cycle_total":       "Total {value}",
+        "cycle_empty":       "Not enough readings yet — chart fills in automatically",
+        "cycle_unit_credits": "credits",
+        "cycle_unit_usd":    "USD",
+        "cycle_unit_percent": "%",
+        "remaining_credits": "Left: {remain} / {cap}",
+        "widget_order_title": "Desktop widget card order",
+        "widget_order_hint":  "Drag the grip handle or click up/down arrows to reorder across balance and plan cards.",
+        "widget_order_empty": "No configured accounts are currently shown in the widget.",
+        "move_up_tip":       "Move up",
+        "move_down_tip":     "Move down",
+        "mode_payg_badge":   "PAYG",
+        "mode_package_badge": "Plan",
+        "key_duplicate_inline": "Key is already used by \"{name}\".",
     },
 }
 
@@ -560,6 +629,7 @@ def load_config() -> dict:
             # ensure package settings defaults
             if "threshold_package_percent" not in cfg:
                 cfg["threshold_package_percent"] = DEFAULT_CONFIG["threshold_package_percent"]
+            normalize_config(cfg)
             _resolve_api_key(cfg)
             # also resolve preferred api's key into cfg["api_key"] for backward compat
             if apis and cfg.get("preferred_api_id"):
@@ -604,7 +674,71 @@ def load_config() -> dict:
     return cfg
 
 
+def normalize_widget_order(cfg: dict) -> list[str]:
+    """Deduplicate widget_order and drop deleted accounts while keeping hidden ones."""
+    apis = cfg.get("apis") or []
+    valid_ids = {a.get("id") for a in apis if a.get("id")}
+    raw = cfg.get("widget_order")
+    seen = set()
+    order = []
+    if isinstance(raw, list):
+        for item in raw:
+            if isinstance(item, str) and item in valid_ids and item not in seen:
+                seen.add(item)
+                order.append(item)
+    cfg["widget_order"] = order
+    return order
+
+
+def widget_accounts(cfg: dict) -> list[dict]:
+    """Accounts shown in the desktop widget, ordered by `widget_order` first."""
+    apis = [a for a in (cfg.get("apis") or []) if a.get("show_in_widget", True)]
+    by_id = {a.get("id"): a for a in apis if a.get("id")}
+    ordered = []
+    seen = set()
+    for api_id in normalize_widget_order(cfg):
+        acct = by_id.get(api_id)
+        if acct is not None and api_id not in seen:
+            seen.add(api_id)
+            ordered.append(acct)
+    for acct in apis:
+        aid = acct.get("id")
+        if aid and aid not in seen:
+            seen.add(aid)
+            ordered.append(acct)
+    return ordered
+
+
+def normalize_config(cfg: dict) -> dict:
+    """Clamp numeric ranges and normalize `billing_day` & `widget_order` in place."""
+    try:
+        cfg["interval_minutes"] = max(1, min(1440, int(cfg.get("interval_minutes", 10))))
+    except (TypeError, ValueError):
+        cfg["interval_minutes"] = DEFAULT_CONFIG["interval_minutes"]
+    for key, fallback in (("quiet_hours_start", 23), ("quiet_hours_end", 8)):
+        try:
+            cfg[key] = max(0, min(23, int(cfg.get(key, fallback))))
+        except (TypeError, ValueError):
+            cfg[key] = fallback
+    for api in cfg.get("apis") or []:
+        bd = api.get("billing_day")
+        if bd is None or bd == "":
+            api["billing_day"] = None
+        else:
+            try:
+                api["billing_day"] = max(1, min(31, int(bd)))
+            except (TypeError, ValueError):
+                api["billing_day"] = None
+    normalize_widget_order(cfg)
+    return cfg
+
+
 def save_config(config: dict) -> None:
+    """Atomically write config.json via a unique sibling temp file + fsync + replace."""
+    import tempfile
+    import time
+
+    tmp_path = None
     try:
         safe = {**config}
         # API key is never written to config.json — encrypted storage only
@@ -613,11 +747,40 @@ def save_config(config: dict) -> None:
         safe.pop("api_key_enc", None)
         safe.pop("currency", None)
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
-            json.dump(safe, f, indent=2, ensure_ascii=False)
+        payload = json.dumps(safe, indent=2, ensure_ascii=False)
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=str(CONFIG_DIR),
+            prefix=".config.",
+            suffix=".tmp",
+            delete=False,
+        ) as f:
+            tmp_path = Path(f.name)
+            f.write(payload)
+            f.flush()
+            os.fsync(f.fileno())
+        last_err = None
+        for attempt in range(5):
+            try:
+                os.replace(tmp_path, CONFIG_FILE)
+                tmp_path = None
+                break
+            except (PermissionError, OSError) as err:
+                last_err = err
+                if attempt < 4:
+                    time.sleep(0.05 * (attempt + 1))
+        if tmp_path is not None and last_err is not None:
+            raise last_err
         log("Config saved")
     except Exception as e:
         log(f"Failed to save config: {e}")
+    finally:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except Exception:
+                pass
 
 
 # ─── Multi-API helpers (v2) ────────────────────────────────────────
@@ -698,7 +861,8 @@ def get_preferred_api(cfg: dict | None = None):
 
 def create_api(platform: str, name: str | None = None, api_key: str | None = None, mode: str | None = None, billing_period: str | None = None,
                alert_threshold: float = 0.0, alert_enabled: bool = True,
-               monthly_budget: float = 0.0, show_in_widget: bool = True) -> str:
+               monthly_budget: float = 0.0, show_in_widget: bool = True,
+               billing_day: int | None = None) -> str:
     cfg = load_config()
     apis = list(cfg.get("apis") or [])
     if not name or not name.strip():
@@ -717,7 +881,14 @@ def create_api(platform: str, name: str | None = None, api_key: str | None = Non
         from src.platforms.registry import get_platform as _gp
         pmeta = _gp(platform)
         mode = pmeta.default_mode if pmeta else "payg"
+    bd_val = None
+    if billing_day not in (None, ""):
+        try:
+            bd_val = max(1, min(31, int(billing_day)))
+        except (TypeError, ValueError):
+            bd_val = None
     entry = {"id": api_id, "platform": platform, "name": name, "mode": mode, "billing_period": billing_period or "", "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+             "billing_day": bd_val,
              "alert_threshold": float(alert_threshold or 0.0),
              "alert_enabled": bool(alert_enabled),
              "monthly_budget": float(monthly_budget or 0.0),
@@ -738,7 +909,8 @@ def create_api(platform: str, name: str | None = None, api_key: str | None = Non
 
 def update_api(api_id: str, name: str | None = None, api_key: str | None = None, platform: str | None = None, mode: str | None = None, billing_period: str | None = None,
                alert_threshold: float | None = None, alert_enabled: bool | None = None,
-               monthly_budget: float | None = None, show_in_widget: bool | None = None) -> bool:
+               monthly_budget: float | None = None, show_in_widget: bool | None = None,
+               billing_day=...) -> bool:
     cfg = load_config()
     apis = list(cfg.get("apis") or [])
     idx = next((i for i, a in enumerate(apis) if a.get("id") == api_id), None)
@@ -753,6 +925,14 @@ def update_api(api_id: str, name: str | None = None, api_key: str | None = None,
         entry["mode"] = mode
     if billing_period is not None:
         entry["billing_period"] = billing_period
+    if billing_day is not ...:
+        if billing_day in (None, ""):
+            entry["billing_day"] = None
+        else:
+            try:
+                entry["billing_day"] = max(1, min(31, int(billing_day)))
+            except (TypeError, ValueError):
+                entry["billing_day"] = None
     if alert_threshold is not None:
         entry["alert_threshold"] = max(0.0, float(alert_threshold))
     if alert_enabled is not None:
@@ -784,6 +964,7 @@ def delete_api(api_id: str) -> bool:
     if len(apis) == len(cfg.get("apis") or []):
         return False
     cfg["apis"] = apis
+    cfg["widget_order"] = [aid for aid in (cfg.get("widget_order") or []) if aid != api_id]
     # adjust preferred
     if cfg.get("preferred_api_id") == api_id:
         cfg["preferred_api_id"] = apis[0]["id"] if apis else ""
@@ -836,3 +1017,12 @@ def set_preferred_api(api_id: str) -> bool:
     save_config(cfg)
     log(f"Preferred API set to {api_id}")
     return True
+
+
+def set_widget_order(order: list[str]) -> list[str]:
+    """Persist the user's custom desktop widget card order."""
+    cfg = load_config()
+    cfg["widget_order"] = list(order)
+    normalized = normalize_widget_order(cfg)
+    save_config(cfg)
+    return normalized

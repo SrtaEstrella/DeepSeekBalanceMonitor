@@ -94,25 +94,33 @@ def _fetch_payg(api):
     if not key:
         return api_id, None, "no key"
     plat = api.get("platform", "")
+    proxy = app_proxy_url()
     try:
         if plat.startswith("kimi_"):
             from src.platforms.kimi import fetch_kimi_balance
-            data = fetch_kimi_balance(key, platform_key=plat,
-                                      http_proxy=app_proxy_url())
+            data = fetch_kimi_balance(key, platform_key=plat, http_proxy=proxy)
             return api_id, data, None
         if plat.startswith("stepfun_"):
             from src.platforms.stepfun import fetch_stepfun_balance
-            data = fetch_stepfun_balance(key, platform_key=plat,
-                                         http_proxy=app_proxy_url())
+            data = fetch_stepfun_balance(key, platform_key=plat, http_proxy=proxy)
+            return api_id, data, None
+        if plat.startswith("glm_payg_"):
+            from src.platforms.glm import fetch_glm_balance
+            data = fetch_glm_balance(key, platform_key=plat, http_proxy=proxy)
+            return api_id, data, None
+        if plat == "mimo":
+            from src.platforms.mimo import fetch_mimo_balance
+            data = fetch_mimo_balance(key, http_proxy=proxy)
             return api_id, data, None
         if plat.startswith("openrouter"):
             from src.platforms.openrouter import fetch_openrouter_balance
-            data = fetch_openrouter_balance(key, http_proxy=app_proxy_url())
+            data = fetch_openrouter_balance(key, http_proxy=proxy)
             return api_id, data, None
-        data = fetch_balance(key)
+        data = fetch_balance(key, http_proxy=proxy)
         return api_id, data, None
     except Exception as e:
-        return api_id, None, str(e).split("\n")[0]
+        from src.platforms._http import sanitize_message
+        return api_id, None, sanitize_message(str(e).split("\n")[0])
 
 
 def app_proxy_url():
@@ -127,6 +135,7 @@ def _update_icons(app):
     Tk calls must run on the main thread: the window update is dispatched via
     after(0) so it stays safe when invoked from the polling thread."""
     img = create_icon_image(app)
+    app.bump_revision()
     if app.icon:
         app.icon.icon = img
     mw = getattr(app, "_main_window", None)
@@ -150,9 +159,18 @@ def _fetch_package(api, proxy_url=""):
         elif plat.startswith("command_code"):
             from src.platforms.command_code import fetch_command_code_quota
             quota = fetch_command_code_quota(api_key=key, http_proxy=proxy_url)
-        elif plat.startswith("glm_"):
+        elif plat.startswith("glm_coding_"):
             from src.platforms.glm import fetch_glm_quota
             quota = fetch_glm_quota(api_key=key, platform_key=plat, http_proxy=proxy_url)
+        elif plat.startswith("kimi_coding_"):
+            from src.platforms.kimi import fetch_kimi_coding_quota
+            quota = fetch_kimi_coding_quota(api_key=key, platform_key=plat, http_proxy=proxy_url)
+        elif plat.startswith("stepfun_plan_"):
+            from src.platforms.stepfun import fetch_stepfun_plan_quota
+            quota = fetch_stepfun_plan_quota(api_key=key, platform_key=plat, http_proxy=proxy_url)
+        elif plat == "mimo_token_plan":
+            from src.platforms.mimo import fetch_mimo_quota
+            quota = fetch_mimo_quota(api_key=key, http_proxy=proxy_url)
         elif plat == "codearts":
             from src.platforms.codearts import fetch_codearts_quota
             quota = fetch_codearts_quota(credentials=key, http_proxy=proxy_url)
@@ -161,7 +179,8 @@ def _fetch_package(api, proxy_url=""):
             quota = fetch_opencode_quota(api_key=key, http_proxy=proxy_url)
         return api_id, quota, None
     except Exception as e:
-        return api_id, None, str(e).split("\n")[0]
+        from src.platforms._http import sanitize_message
+        return api_id, None, sanitize_message(str(e).split("\n")[0])
 
 
 def _do_balance_check_once(app: AppState):
@@ -172,6 +191,7 @@ def _do_balance_check_once(app: AppState):
             app.service_status = _DEMO["service_status"]
             app.error = None
             app.last_check = datetime.now()
+        app.bump_revision()
         if app.icon:
             app.icon.title = app.balance_tooltip()
             _update_icons(app)
@@ -193,7 +213,8 @@ def _do_balance_check_once(app: AppState):
     except Exception:
         status = None
     with app._lock:
-        app.service_status = status
+        if status is not None and status.get("indicator") != "unknown":
+            app.service_status = status
 
     if not app.running:
         return
@@ -232,7 +253,7 @@ def _do_balance_check_once(app: AppState):
             return None
 
         futures = {}
-        with ThreadPoolExecutor(max_workers=min(len(apis) + 3, 10)) as pool:
+        with ThreadPoolExecutor(max_workers=4) as pool:
             for api in payg_apis:
                 futures[pool.submit(_fetch_payg, api)] = ("payg", api)
             for api in pkg_apis:
@@ -285,14 +306,17 @@ def _do_balance_check_once(app: AppState):
                 r5 = quota.get("5h") or quota.get("rolling")
                 rw = quota.get("weekly")
                 rm = quota.get("monthly")
-                if api.get("platform", "") == "codearts":
-                    # CodeArts credit buckets have no rolling windows. The
-                    # total bucket is tracked in the monthly column, with the
-                    # basic and on-demand buckets in the other two history
-                    # columns; the bonus bucket stays in package_data.
+                rmc = quota.get("monthly_code")
+                plat = api.get("platform", "")
+                if plat == "codearts":
                     rm = quota.get("total")
                     r5 = quota.get("basic")
                     rw = quota.get("on_demand")
+                elif plat in ("mimo_token_plan", "stepfun_plan_cn", "stepfun_plan_global") and rm is None:
+                    rm = quota.get("total")
+                primary_win = quota.get("total") or rm or rmc or rw or r5
+                p_used = primary_win.get("used") if isinstance(primary_win, dict) else None
+                p_cap = primary_win.get("cap") if isinstance(primary_win, dict) else None
                 save_package_record(
                     api_id,
                     h5_percent=r5.get("usage_percent") if r5 else None,
@@ -302,6 +326,10 @@ def _do_balance_check_once(app: AppState):
                     monthly_percent=rm.get("usage_percent") if rm else None,
                     monthly_reset=rm.get("reset_in_sec") if rm else None,
                     service_status=s_ind,
+                    monthly_code_percent=rmc.get("usage_percent") if rmc else None,
+                    monthly_code_reset=rmc.get("reset_in_sec") if rmc else None,
+                    primary_used=p_used,
+                    primary_cap=p_cap,
                 )
                 log(f"Package OK for {api.get('name')}: h5={r5.get('usage_percent') if r5 else 'N/A'}, weekly={rw.get('usage_percent') if rw else 'N/A'}")
 
@@ -323,7 +351,7 @@ def _do_balance_check_once(app: AppState):
                     entry["error"] = None
                     entry["last_check"] = datetime.now()
                     st = statuses.get(api.get("platform", ""))
-                    if st is not None:
+                    if st is not None and st.get("indicator") != "unknown":
                         entry["service_status"] = st
             except Exception as e:
                 log(f"Cache merge failed for {api.get('name')}: {e}")
@@ -356,6 +384,7 @@ def _do_balance_check_once(app: AppState):
                     else:
                         app.error = None  # fetch failed but key exists — show "..." not error
 
+    app.bump_revision()
     if app.icon:
         app.icon.title = app.balance_tooltip()
         _update_icons(app)
@@ -845,6 +874,7 @@ def _apply_preferred_switch(app: AppState, aid: str, *_args):
             app.balances = {}
             app.package_data = None
             app.error = None
+    app.bump_revision()
     if app.icon:
         app.icon.title = app.balance_tooltip()
         _update_icons(app)
