@@ -92,7 +92,8 @@ jobs:
               hist = HistoryFrame(root, app)
               hist.refresh_api_selector()
               sett = SettingsFrame(root, app)
-              sett.refresh_preferred_selector()
+              sett.on_show()
+              sett.refresh()
 
               img = create_icon_image(app)
               assert img.size == (256, 256), f"unexpected tray icon size: {img.size}"
